@@ -11,8 +11,11 @@ export const gltf = new GLTFLoader(); gltf.setMeshoptDecoder(MeshoptDecoder);
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), m0 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();
 
 /** Fine stone grain laid over a scan, for when it is right in front of your eyes. */
-const grain = (k) => ({ ...WEATHER, key: 'grain', uniforms: { tGrain: { value: texture('surfaces/rock_face_03_c.webp', true) }, tGrainN: { value: texture('surfaces/rock_face_03_n.webp', false) }, uGrainK: { value: k } }, fHead: 'uniform sampler2D tGrain, tGrainN; uniform float uGrainK;', fMap: 'vec3 gr = texture2D( tGrain, vMapUv * uGrainK ).rgb; diffuseColor.rgb *= mix( 1.0, clamp( dot( gr, vec3( 0.33 ) ) * 3.1, 0.35, 1.7 ), 0.75 );', fNormal: '{ vec3 gn = texture2D( tGrainN, vNormalMapUv * uGrainK ).xyz * 2.0 - 1.0; normal = normalize( normal + tbn * vec3( gn.xy * 0.9, 0.0 ) ); }' });
+const grain = (k, tone) => ({ ...WEATHER, key: 'grain', uniforms: { uTone: { value: tone ? new THREE.Color(tone) : new THREE.Color(0, 0, 0) }, tGrain: { value: texture('surfaces/rock_face_03_c.webp', true) }, tGrainN: { value: texture('surfaces/rock_face_03_n.webp', false) }, uGrainK: { value: k } }, fHead: 'uniform sampler2D tGrain, tGrainN; uniform float uGrainK; uniform vec3 uTone;', fMap: 'if ( uTone.r > 0.0 ) { float lu = dot( diffuseColor.rgb, vec3( 0.33 ) ) / dot( uTone, vec3( 0.33 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, uTone * pow( clamp( lu, 0.04, 4.0 ), 0.7 ), 0.78 ); } vec3 gr = texture2D( tGrain, vMapUv * uGrainK ).rgb; diffuseColor.rgb *= mix( 1.0, clamp( dot( gr, vec3( 0.33 ) ) * 3.1, 0.35, 1.7 ), 0.75 );', fNormal: '{ vec3 gn = texture2D( tGrainN, vNormalMapUv * uGrainK ).xyz * 2.0 - 1.0; normal = normalize( normal + tbn * vec3( gn.xy * 0.9, 0.0 ) ); }' });
 
+// average colours of the scans, so that a stone can be asked for in the colour of the land it lies on
+const AVG = { boulder_01: '#745e49', namaqualand_boulder_02: '#6d5238', namaqualand_boulder_03: '#745739', namaqualand_boulder_05: '#a88d69', namaqualand_cliff_01: '#655544', namaqualand_cliff_02: '#685646', namaqualand_rocks_01: '#a9856b', rock_face_01: '#72634a', rock_face_02: '#786845', rock_moss_set_01: '#4f3e25', rock_moss_set_02: '#544f3c' };
+const toned = (id, tone) => { const c = new THREE.Color(tone), a = new THREE.Color(AVG[id] || '#808080'); return c.setRGB(c.r / a.r, c.g / a.g, c.b / a.b, THREE.LinearSRGBColorSpace); };
 const libs = new Map();
 /** A scanned thing from public/models: { parts: [{ id, geos: [{ geometry, material, leaf }], min, max }] } */
 export function library(id, opt = {}) {
@@ -23,7 +26,7 @@ export function library(id, opt = {}) {
       const t = (k, s) => (m[k] ? texture(`models/${id}/${m[k]}`, s) : null), high = Math.max(...info.kinds.map((k) => k.max[2]));
       mats[n] = m.leaf ? leafy({ map: t('c', true), normalMap: t('n', false), color: opt.tint || '#ffffff' }, { high, sway: opt.sway ?? 1, flutter: opt.flutter ?? 1, snow: opt.snow || 0 })
         : opt.sways ? leafy({ map: t('c', true), normalMap: t('n', false), alphaTest: 0, color: opt.tint || '#ffffff' }, { high, sway: opt.sway ?? 1, flutter: 0, through: 0 })
-          : std({ map: t('c', true), normalMap: t('n', false), roughnessMap: t('arm', false), metalnessMap: t('arm', false), aoMap: t('arm', false), metalness: opt.metal ?? 0, roughness: 1, color: opt.tint || '#ffffff' }, opt.detail ? grain(opt.detail) : WEATHER);
+          : std({ map: t('c', true), normalMap: t('n', false), roughnessMap: t('arm', false), metalnessMap: t('arm', false), aoMap: t('arm', false), metalness: opt.metal ?? 0, roughness: 1, color: opt.tone ? toned(id, opt.tone) : opt.tint || '#ffffff' }, opt.detail || opt.tone ? grain(opt.detail || 2, opt.tone) : WEATHER);
     }
     const names = Object.keys(mats), parts = await Promise.all(info.kinds.map(async (k) => {
       const g = await gltf.loadAsync(`${BASE}models/${id}/${k.file}`), geos = []; g.scene.updateMatrixWorld(true);
