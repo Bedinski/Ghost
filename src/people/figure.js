@@ -87,7 +87,7 @@ const F_END = /* glsl */`{ // drawn light: a clear edge between lit and shaded, 
     outgoingLight *= mix( vec3( 1.0 ), vec3( 1.06, 0.97, 0.92 ), skin * 0.5 );
     outgoingLight += reflectedLight.indirectDiffuse * vec3( -0.16, -0.10, 0.06 ) * ( 1.0 - band ); float g = clamp( vBind.y / 1.75, 0.0, 1.0 ); outgoingLight *= mix( 0.80, 1.08, g * g * ( 3.0 - 2.0 * g ) );
     float rm = smoothstep( 0.52, 0.86, 1.0 - max( 0.0, dot( normal, vd ) ) ); outgoingLight += ( uFogCol * 0.50 + directLight.color * 0.12 * step( 0.0, nl ) ) * rm * ( 0.25 + 0.75 * smoothstep( -0.2, 0.8, dot( normal, up ) ) ) * ( 0.22 + diffuseColor.rgb ) * ( 1.0 - gFlesh );
-    if ( uXrayOn > 0.0 ) { float fr = 1.0 - abs( dot( normalize( vNormal ), vd ) ); outgoingLight = mix( outgoingLight, vec3( 0.010, 0.022, 0.032 ) + outgoingLight * 0.05 + vec3( 0.10, 0.30, 0.42 ) * pow( fr, 2.2 ), uXrayOn ); } }`;
+    if ( uXrayOn > 0.0 ) { float fr = 1.0 - abs( dot( normalize( mix( normalize( vNormal ), normal, 0.7 ) ), vd ) ); outgoingLight = mix( outgoingLight, vec3( 0.004, 0.011, 0.017 ) + dot( outgoingLight, vec3( 0.05 ) ) * vec3( 0.55, 0.9, 1.1 ) + vec3( 0.05, 0.19, 0.28 ) * ( 0.25 * fr + 1.1 * pow( fr, 3.5 ) ), uXrayOn ); } }`;
 const F_NORM = 'if ( ! gl_FrontFacing ) normal = normalize( ( viewMatrix * vec4( gFn, 0.0 ) ).xyz ); else if ( dot( gFn, gFn ) > 0.0 ) normal = normalize( normal + ( viewMatrix * vec4( gFn, 0.0 ) ).xyz * 0.5 );';
 
 const depthPlain = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });

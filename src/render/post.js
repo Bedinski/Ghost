@@ -58,13 +58,13 @@ void main() {
   float dist = depthAt( uv );
   if ( uHeat > 0.0 ) { float far = smoothstep( 40.0, 400.0, dist ); vec2 h = vec2( n2( uv * vec2( 60.0, 22.0 ) * uHeatP.x + vec2( 0.0, - uTime * 1.6 ) ), n2( uv * vec2( 48.0, 30.0 ) * uHeatP.x + vec2( 7.0, - uTime * 2.1 ) ) ) - 0.5; uv += h * uHeat * far * 0.0035 * uHeatP.y; }
   vec2 px = 1.0 / uRes; vec3 col;
-  float ca = ( uScope.x > 0.0 ? 0.0028 * pow( min( sr, 1.0 ), 5.0 ) : 0.00012 * r * r ) + uSlow * 0.0025 * r * r;
+  float ca = ( uScope.x > 0.0 ? 0.0028 * pow( min( sr, 1.0 ), 5.0 ) : 0.00012 * r * r ) + uSlow * 0.0006 * r * r;
   vec2 dir = normalize( c + 1e-5 ) * ca;
   col = vec3( texture2D( tCol, uv + dir ).r, texture2D( tCol, uv ).g, texture2D( tCol, uv - dir ).b );
   if ( uBlur > 0.0 ) { vec3 s = col; float a0 = hash( gl_FragCoord.xy ) * 6.28; for ( int i = 0; i < 16; i ++ ) { float a = a0 + float( i ) * 2.4, l = sqrt( float( i ) / 16.0 ) * uBlur; s += texture2D( tCol, uv + vec2( cos( a ) * uRes.y / uRes.x, sin( a ) ) * l ).rgb; } col = s / 17.0; }
   if ( uSharp > 0.0 && uBlur <= 0.0 ) { vec3 b = texture2D( tCol, uv + vec2( px.x, 0 ) ).rgb + texture2D( tCol, uv - vec2( px.x, 0 ) ).rgb + texture2D( tCol, uv + vec2( 0, px.y ) ).rgb + texture2D( tCol, uv - vec2( 0, px.y ) ).rgb; vec3 h = clamp( col * 4.0 - b, - col * 0.8, col * 0.8 ); col = max( vec3( 0.0 ), col + h * uSharp ); }
   float ao = mix( 1.0, texture2D( tAO, uv ).r, uAO ); vec3 lum3 = vec3( 0.2126, 0.7152, 0.0722 ); col *= mix( ao, 1.0, clamp( dot( col, lum3 ) * 0.25, 0.0, 0.6 ) );
-  if ( uInk > 0.0 && dist < 9e4 ) { vec2 o = px * ( 0.75 + uRes.y / 2160.0 ); float a = depthAt( uv + vec2( o.x, 0.0 ) ), b = depthAt( uv - vec2( o.x, 0.0 ) ), c1 = depthAt( uv + vec2( 0.0, o.y ) ), d1 = depthAt( uv - vec2( 0.0, o.y ) ); float k = max( a + b - 2.0 * dist, c1 + d1 - 2.0 * dist ); col *= 1.0 - uInk * smoothstep( 0.012, 0.05, k / dist * uInkK ) * smoothstep( 260.0, 60.0, dist * uInkK ); } // a thin line where a shape stands before something further off
+  if ( uInk > 0.0 && dist < 9e4 ) { vec2 o = px * ( 0.75 + uRes.y / 2160.0 ); float a = depthAt( uv + vec2( o.x, 0.0 ) ), b = depthAt( uv - vec2( o.x, 0.0 ) ), c1 = depthAt( uv + vec2( 0.0, o.y ) ), d1 = depthAt( uv - vec2( 0.0, o.y ) ); float k = max( a + b - 2.0 * dist, c1 + d1 - 2.0 * dist ); vec3 e1 = abs( texture2D( tCol, uv + vec2( o.x, 0.0 ) ).rgb - texture2D( tCol, uv - vec2( o.x, 0.0 ) ).rgb ) + abs( texture2D( tCol, uv + vec2( 0.0, o.y ) ).rgb - texture2D( tCol, uv - vec2( 0.0, o.y ) ).rgb ); float seen = smoothstep( 0.015, 0.06, dot( e1, lum3 ) / ( dot( col, lum3 ) + 0.01 ) ); col *= 1.0 - uInk * seen * smoothstep( 0.012, 0.05, k / dist * uInkK ) * smoothstep( 260.0, 60.0, dist * uInkK ); } // a thin line where a shape stands before something further off
   col += texture2D( tBloom, uv ).rgb * uBloom; float raw = dot( col, lum3 );
   col *= uExposure;
   if ( uNight > 0.5 ) { float l = pow( raw * uExposure * 5.0, 0.7 ); col = vec3( 0.12, 0.95, 0.32 ) * l * ( 0.85 + 0.3 * hash( gl_FragCoord.xy + uTime ) ); }
