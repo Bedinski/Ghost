@@ -161,7 +161,10 @@ export class Body {
     const L = this.loose; L.time += dt; if (L.still && !L.pull) return; L.acc = Math.min(L.acc + dt, 0.05); const h = 1 / 60; let moved = 0, stepped = false; if (L.pull) this.targets(L, dt);
     while (L.acc >= h) {
       L.acc -= h; stepped = true; const x = L.x, o = L.o; for (let i = 0; i < NP; i++) { const a = i * 3, drag = 0.988; for (let k = 0; k < 3; k++) { const v = (x[a + k] - o[a + k]) * drag; o[a + k] = x[a + k]; x[a + k] += clamp(v, -0.35, 0.35) - (k === 1 ? 9.8 * h * h : 0); } }
-      const settle = L.pull ? clamp(1.25 - ((x[1] + x[4]) / 2 - L.world(x[0], x[2], x[1])) / 0.62, 0.04, 1) : 0; if (L.pull) for (let i = 0; i < NP; i++) { const w = L.pullW * L.stiff[i] * 0.2 * settle, a = i * 3; for (let k = 0; k < 3; k++) { const d = (L.goal[a + k] - x[a + k]) * w; x[a + k] += d; o[a + k] += d * 0.75; } }
+      const settle = L.pull ? clamp(1.25 - ((x[1] + x[4]) / 2 - L.world(x[0], x[2], x[1])) / 0.62, 0.04, 1) : 0; if (L.pull) { // muscles only push one part of the body against another: whatever would carry the whole man along or spin him is taken out again
+        const w0 = L.pullW * 0.2 * settle; let mx = 0, mz = 0, cx = 0, cz = 0, turn = 0, size = 1e-4; for (let i = 0; i < NP; i++) { const a = i * 3, w = w0 * L.stiff[i]; mx += (L.goal[a] - x[a]) * w / NP; mz += (L.goal[a + 2] - x[a + 2]) * w / NP; cx += x[a] / NP; cz += x[a + 2] / NP; } for (let i = 0; i < NP; i++) { const a = i * 3, w = w0 * L.stiff[i], rx = x[a] - cx, rz = x[a + 2] - cz; turn += rx * ((L.goal[a + 2] - x[a + 2]) * w - mz) - rz * ((L.goal[a] - x[a]) * w - mx); size += rx * rx + rz * rz; } turn /= size;
+        for (let i = 0; i < NP; i++) { const w = w0 * L.stiff[i], a = i * 3, rx = x[a] - cx, rz = x[a + 2] - cz; for (let k = 0; k < 3; k++) { const d = (L.goal[a + k] - x[a + k]) * w - (k === 0 ? mx - turn * rz : k === 2 ? mz + turn * rx : 0); x[a + k] += d; o[a + k] += d * 0.75; } }
+      }
       for (let n = 0; n < 7; n++) {
         for (let s = 0; s < STICK.length; s++) stick(x, STICK[s][0], STICK[s][1], L.len[s], 1); for (let s = 0; s < KEEP.length; s++) { const [a, b] = KEEP[s], d = dist(x, a, b); if (d < L.keep[s]) stick(x, a, b, L.keep[s], 0.6); }
         this.hinge(x);
