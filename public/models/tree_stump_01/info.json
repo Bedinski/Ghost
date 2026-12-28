@@ -1,0 +1,1 @@
+{"id": "tree_stump_01", "kinds": [{"id": "tree_stump_01", "file": "tree_stump_01.glb", "min": [-0.784, -0.76, -0.193], "max": [0.641, 0.83, 0.38], "lods": ["tree_stump_01_l1.glb", "tree_stump_01_l2.glb"]}], "mats": {"tree_stump_01": {"leaf": false, "c": "tree_stump_01_c.webp", "n": "tree_stump_01_n.webp", "arm": "tree_stump_01_arm.webp"}}}

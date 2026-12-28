@@ -1,0 +1,1 @@
+{"id": "ammo_box", "kinds": [{"id": "ammo_box_whole", "file": "ammo_box_whole.glb", "min": [-0.043, -0.129, 0.0], "max": [0.043, 0.129, 0.177]}], "mats": {"ammo_box": {"leaf": false, "c": "ammo_box_c.webp", "n": "ammo_box_n.webp", "arm": "ammo_box_arm.webp"}}}

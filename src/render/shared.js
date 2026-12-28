@@ -107,7 +107,7 @@ export function patch(mat, o = {}) {
     for (const k in U) s.uniforms[k] = U[k];
     if (o.uniforms) Object.assign(s.uniforms, o.uniforms);
     let v = s.vertexShader, f = s.fragmentShader;
-    if (o.vHead) v = v.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;\n' + o.vHead);
+    if (o.vHead || o.vMain) v = v.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;\n' + (o.vHead || ''));
     if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + o.vNormal);
     if (o.vMain) v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + o.vMain);
     if (o.vEnd) v = v.replace(/\}\s*$/, o.vEnd + '\n}');

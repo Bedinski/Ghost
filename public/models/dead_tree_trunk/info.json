@@ -1,0 +1,1 @@
+{"id": "dead_tree_trunk", "kinds": [{"id": "dead_tree_trunk", "file": "dead_tree_trunk.glb", "min": [-1.539, -0.171, -0.028], "max": [1.512, 0.107, 0.263], "lods": ["dead_tree_trunk_l1.glb", "dead_tree_trunk_l2.glb"]}], "mats": {"dead_tree_trunk": {"leaf": false, "c": "dead_tree_trunk_c.webp", "n": "dead_tree_trunk_n.webp", "arm": "dead_tree_trunk_arm.webp"}}}

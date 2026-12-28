@@ -1,0 +1,1 @@
+{"id": "hand_truck", "kinds": [{"id": "hand_truck", "file": "hand_truck.glb", "min": [-0.297, -0.096, -0.0], "max": [0.297, 0.597, 1.402]}], "mats": {"hand_truck": {"leaf": false, "c": "hand_truck_c.webp", "n": "hand_truck_n.webp", "arm": "hand_truck_arm.webp"}}}

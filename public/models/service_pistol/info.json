@@ -1,0 +1,1 @@
+{"id": "service_pistol", "kinds": [{"id": "service_pistol_pistol_a_whole", "file": "service_pistol_pistol_a_whole.glb", "min": [-0.048, -0.016, -0.051], "max": [0.174, 0.016, 0.079]}], "mats": {"service_pistol": {"leaf": false, "c": "service_pistol_c.webp", "n": "service_pistol_n.webp", "arm": "service_pistol_arm.webp"}}}

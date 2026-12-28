@@ -1,0 +1,1 @@
+{"id": "utility_box_01", "kinds": [{"id": "utility_box_01_box", "file": "utility_box_01_box.glb", "min": [-0.26, -0.21, 0.0], "max": [0.26, 0.222, 1.12]}], "mats": {"utility_box_01": {"leaf": false, "c": "utility_box_01_c.webp", "n": "utility_box_01_n.webp", "arm": "utility_box_01_arm.webp"}}}

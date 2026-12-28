@@ -1,0 +1,1 @@
+{"id": "boulder_01", "kinds": [{"id": "boulder_01", "file": "boulder_01.glb", "min": [-0.748, -0.948, -0.074], "max": [0.524, 0.882, 0.93], "lods": ["boulder_01_l1.glb", "boulder_01_l2.glb"]}], "mats": {"boulder_01": {"leaf": false, "c": "boulder_01_c.webp", "n": "boulder_01_n.webp", "arm": "boulder_01_arm.webp"}}}

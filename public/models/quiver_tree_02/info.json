@@ -1,0 +1,1 @@
+{"id": "quiver_tree_02", "kinds": [{"id": "quiver_tree_02", "file": "quiver_tree_02.glb", "min": [-0.484, -0.432, -0.049], "max": [0.388, 0.449, 1.42], "lods": ["quiver_tree_02_l1.glb", "quiver_tree_02_l2.glb"]}], "mats": {"quiver_tree_02": {"leaf": false, "c": "quiver_tree_02_c.webp", "n": "quiver_tree_02_n.webp", "arm": "quiver_tree_02_arm.webp"}}}

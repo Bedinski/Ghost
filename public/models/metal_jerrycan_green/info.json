@@ -1,0 +1,1 @@
+{"id": "metal_jerrycan_green", "kinds": [{"id": "metal_jerrycan_green_body_whole", "file": "metal_jerrycan_green_body_whole.glb", "min": [-0.188, -0.085, 0.0], "max": [0.172, 0.085, 0.5]}], "mats": {"metal_jerrycan_green": {"leaf": false, "c": "metal_jerrycan_green_c.webp", "n": "metal_jerrycan_green_n.webp", "arm": "metal_jerrycan_green_arm.webp"}}}

@@ -1,0 +1,1 @@
+{"id": "root_cluster_01", "kinds": [{"id": "root_cluster_01", "file": "root_cluster_01.glb", "min": [-2.064, -0.994, -0.045], "max": [2.058, 1.689, 1.464], "lods": ["root_cluster_01_l1.glb", "root_cluster_01_l2.glb"]}], "mats": {"root_cluster_01": {"leaf": false, "c": "root_cluster_01_c.webp", "n": "root_cluster_01_n.webp", "arm": "root_cluster_01_arm.webp"}}}

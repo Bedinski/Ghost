@@ -1,0 +1,1 @@
+{"id": "wooden_military_crate", "kinds": [{"id": "wooden_military_crate_whole", "file": "wooden_military_crate_whole.glb", "min": [-0.621, -0.26, -0.034], "max": [0.621, 0.26, 0.431]}], "mats": {"wooden_military_crate": {"leaf": false, "c": "wooden_military_crate_c.webp", "n": "wooden_military_crate_n.webp", "arm": "wooden_military_crate_arm.webp"}}}

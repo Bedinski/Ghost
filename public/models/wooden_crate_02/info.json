@@ -1,0 +1,1 @@
+{"id": "wooden_crate_02", "kinds": [{"id": "wooden_crate_02_crate_whole", "file": "wooden_crate_02_crate_whole.glb", "min": [-0.265, -0.583, -0.01], "max": [0.265, 0.583, 0.454]}], "mats": {"wooden_crate_02": {"leaf": false, "c": "wooden_crate_02_c.webp", "n": "wooden_crate_02_n.webp", "arm": "wooden_crate_02_arm.webp"}}}

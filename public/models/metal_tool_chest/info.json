@@ -1,0 +1,1 @@
+{"id": "metal_tool_chest", "kinds": [{"id": "metal_tool_chest_chest_whole", "file": "metal_tool_chest_chest_whole.glb", "min": [-0.343, -0.224, -0.19], "max": [0.343, 0.183, 0.462]}], "mats": {"metal_tool_chest": {"leaf": false, "c": "metal_tool_chest_c.webp", "n": "metal_tool_chest_n.webp", "arm": "metal_tool_chest_arm.webp"}}}

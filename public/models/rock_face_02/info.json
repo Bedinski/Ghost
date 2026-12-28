@@ -1,0 +1,1 @@
+{"id": "rock_face_02", "kinds": [{"id": "rock_face_02", "file": "rock_face_02.glb", "min": [-2.261, -1.188, -0.14], "max": [0.45, 0.939, 2.332], "lods": ["rock_face_02_l1.glb", "rock_face_02_l2.glb"]}], "mats": {"rock_face_02": {"leaf": false, "c": "rock_face_02_c.webp", "n": "rock_face_02_n.webp", "arm": "rock_face_02_arm.webp"}}}
