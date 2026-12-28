@@ -84,6 +84,7 @@ export class Kit {
       for (const c of cuts) { const a = c.at - c.w / 2, b = c.at + c.w / 2; if (a > u) this.box(mat, (u + a) / 2, 0, 0, a - u, h, th, o); if (c.y > 0.01) this.box(mat, c.at, 0, 0, c.w, c.y, th, o); if (c.y + c.h < h - 0.01) this.box(mat, c.at, c.y + c.h, 0, c.w, h - c.y - c.h, th, o);
         if (c.frame) { const f = 0.07, d = th + 0.04; this.box(c.frame, c.at - c.w / 2 + f / 2, c.y, 0, f, c.h, d, { solid: false }); this.box(c.frame, c.at + c.w / 2 - f / 2, c.y, 0, f, c.h, d, { solid: false }); this.box(c.frame, c.at, c.y + c.h - f, 0, c.w, f, d, { solid: false }); if (c.y > 0.05) this.box(c.frame, c.at, c.y, 0, c.w, f, d + 0.06, { solid: false }); if (c.w > 1.7) this.box(c.frame, c.at, c.y, 0, f * 0.7, c.h, d, { solid: false }); }
         if (c.glass) this.pane(c.at, c.y, 0, c.w, c.h, 0, c.glass); u = b; }
+      if (o.nav !== false) for (const c of cuts) if (c.y < 0.3 && c.h > 1.7 && !c.glass) { const p = this.point(c.at, 0, 0), q = this.point(c.at, 0, 1); (this.world.doors ||= []).push({ x: p.x, y: p.y, z: p.z, nx: q.x - p.x, nz: q.z - p.z }); }
       if (u < L) this.box(mat, (u + L) / 2, 0, 0, L - u, h, th, o);
     });
   }

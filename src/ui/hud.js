@@ -1,4 +1,5 @@
 // What the player sees over the world. One canvas for everything that must be sharp and follow the picture (reticle, marks, compass), plain text for the rest.
+import { STANDIN } from '../missions/standin.js';
 import * as THREE from 'three';
 import { settings, keysFor, keyLabel } from '../core/settings.js'; import { clamp, damp, V, wrapPi, DEG, lerp } from '../core/util.js'; import { GEAR } from '../game/player.js'; import { ICON } from '../core/input.js';
 export const INK = { bone: '#ece6d6', dim: 'rgba(236,230,214,.62)', faint: 'rgba(236,230,214,.28)', hot: '#ff5b2e', gold: '#e9b44c', dark: 'rgba(10,12,11,.62)', blood: '#d5202a', cool: '#8fc7c2' };
@@ -17,7 +18,7 @@ export class Hud {
   stop() { this.el.hidden = true; this.g = null; }
   set(k, el, t) { if (this.was[k] !== t) { this.was[k] = t; el.textContent = t; } }
   // ---- messages -------------------------------------------------------------------------------------------------------------------
-  targets(list) { const o = this.$.targets; o.replaceChildren(...list.map((s) => { const d = document.createElement('div'); d.className = 'h-target' + (s.alive ? '' : ' dead'); const i = document.createElement('img'); i.src = `${import.meta.env.BASE_URL}pictures/face_${s.S.who}.webp`; i.alt = ''; i.onerror = () => i.remove(); const n = document.createElement('span'); n.textContent = s.target.name; d.append(i, n); return d; })); }
+  targets(list) { const o = this.$.targets; o.replaceChildren(...list.map((s) => { const d = document.createElement('div'); d.className = 'h-target' + (s.alive ? '' : ' dead'); const i = document.createElement('img'); i.src = `${import.meta.env.BASE_URL}pictures/face_${s.S.who}.webp`; i.alt = ''; i.onerror = () => { const q = STANDIN[s.S.who]; i.onerror = () => i.remove(); if (q) i.src = `${import.meta.env.BASE_URL}pictures/face_${q}.webp`; else i.remove(); }; const n = document.createElement('span'); n.textContent = s.target.name; d.append(i, n); return d; })); }
   say(t, urgent) { if (this.sayT > 0.4 && !urgent && this.sayNow !== t) { this.queue = [t]; return; } this.sayNow = t; this.sayT = urgent ? 4 : 3.4 + t.length * 0.02; const s = this.$.say; s.textContent = t; s.className = 'h-say on' + (urgent ? ' urgent' : ''); }
   score(n, t) { const f = this.feedN[0]; if (f && f.text === t && f.t < 1.2) { f.n += n; f.b.textContent = '+' + f.n; f.t = 0; return; } const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); s.textContent = t; b.textContent = '+' + n; d.append(s, b); this.$.feed.prepend(d); this.feedN.unshift({ d, b, text: t, n, t: 0 }); while (this.feedN.length > 5) this.feedN.pop().d.remove(); }
   hit(k) { this.hitK = k; this.hitT = 1; } alert(n) { this.level = n; this.say(n === 1 ? 'They know something is wrong.' : 'The whole camp is on alert.', true); }
