@@ -1,7 +1,8 @@
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/700.css';
 const q = new URLSearchParams(location.search);
-if (q.get('dev')) import('./dev.js').then((m) => m.dev(q.get('dev')));
+if (q.get('dev') === 'people') import('./devpeople.js').then((m) => m.people());
+else if (q.get('dev')) import('./dev.js').then((m) => m.dev(q.get('dev')));
 else {
   const ui = document.getElementById('ui');
   ui.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:500 18px "Barlow Condensed",sans-serif;letter-spacing:.04em';

@@ -30,7 +30,7 @@ precision highp float; varying vec2 vUv; uniform sampler2D tAO; uniform vec2 uDi
 void main() { vec2 c = texture2D( tAO, vUv ).rg; float s = c.r, w = 1.0; for ( int i = 1; i <= 3; i ++ ) for ( int k = -1; k <= 1; k += 2 ) { vec2 q = texture2D( tAO, vUv + uDir * float( i * k ) * 1.5 ).rg; float g = exp( - float( i * i ) * 0.16 ) * exp( - abs( q.g - c.g ) / ( c.g * 0.04 + 1e-6 ) ); s += q.r * g; w += g; } gl_FragColor = vec4( s / w, c.g, 0.0, 1.0 ); }`;
 const DOWN = /* glsl */`
 precision highp float; varying vec2 vUv; uniform sampler2D tIn; uniform vec2 uPx; uniform float uFirst;
-vec3 s( vec2 o ) { vec3 c = texture2D( tIn, vUv + o * uPx ).rgb; return uFirst > 0.5 ? min( c, vec3( 60.0 ) ) / ( 1.0 + max( c.r, max( c.g, c.b ) ) * 0.25 ) : c; }
+vec3 s( vec2 o ) { vec3 c = texture2D( tIn, vUv + o * uPx ).rgb; if ( isnan( c.r + c.g + c.b ) || isinf( c.r + c.g + c.b ) ) c = vec3( 0.0 ); return uFirst > 0.5 ? min( c, vec3( 60.0 ) ) / ( 1.0 + max( c.r, max( c.g, c.b ) ) * 0.25 ) : c; }
 void main() { vec3 e = s( vec2( 0.0 ) ), a = s( vec2( -2.0, 2.0 ) ), b = s( vec2( 0.0, 2.0 ) ), c = s( vec2( 2.0, 2.0 ) ), d = s( vec2( -2.0, 0.0 ) ), f = s( vec2( 2.0, 0.0 ) ), g = s( vec2( -2.0, -2.0 ) ), h = s( vec2( 0.0, -2.0 ) ), i = s( vec2( 2.0, -2.0 ) ), j = s( vec2( -1.0, 1.0 ) ), k = s( vec2( 1.0, 1.0 ) ), l = s( vec2( -1.0, -1.0 ) ), m = s( vec2( 1.0, -1.0 ) );
   vec3 r = e * 0.125 + ( a + c + g + i ) * 0.03125 + ( b + d + f + h ) * 0.0625 + ( j + k + l + m ) * 0.125; if ( uFirst > 0.5 ) { float lum = dot( r, vec3( 0.3, 0.6, 0.1 ) ); r *= smoothstep( 0.55, 1.6, lum ); } gl_FragColor = vec4( r, 1.0 ); }`;
 const UP = /* glsl */`
@@ -39,7 +39,7 @@ void main() { vec3 c = vec3( 0.0 ); for ( int x = -1; x <= 1; x ++ ) for ( int y
 
 const FINAL = /* glsl */`
 precision highp float; varying vec2 vUv;
-uniform sampler2D tCol, tDepth, tAO, tBloom; uniform vec2 uRes; uniform float uTime, uExposure, uBloom, uAO, uGrain, uVignette, uSat, uContrast, uHurt, uHeat, uFlash, uSharp, uWarp, uXray, uThermal, uNight, uFade, uSlow, uBlood;
+uniform sampler2D tCol, tDepth, tAO, tBloom; uniform vec2 uRes; uniform float uTime, uExposure, uBloom, uAO, uGrain, uVignette, uSat, uContrast, uHurt, uHeat, uFlash, uSharp, uWarp, uXray, uThermal, uNight, uFade, uSlow, uBlood, uInk, uInkK;
 uniform vec3 uLift, uGain; uniform mat4 uInvProj; uniform vec4 uScope; // on, radius (of half height), breath sway x y
 uniform vec3 uHeatP; uniform vec4 uShock; uniform float uBlur;
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
@@ -64,6 +64,7 @@ void main() {
   if ( uBlur > 0.0 ) { vec3 s = col; float a0 = hash( gl_FragCoord.xy ) * 6.28; for ( int i = 0; i < 16; i ++ ) { float a = a0 + float( i ) * 2.4, l = sqrt( float( i ) / 16.0 ) * uBlur; s += texture2D( tCol, uv + vec2( cos( a ) * uRes.y / uRes.x, sin( a ) ) * l ).rgb; } col = s / 17.0; }
   if ( uSharp > 0.0 && uBlur <= 0.0 ) { vec3 b = texture2D( tCol, uv + vec2( px.x, 0 ) ).rgb + texture2D( tCol, uv - vec2( px.x, 0 ) ).rgb + texture2D( tCol, uv + vec2( 0, px.y ) ).rgb + texture2D( tCol, uv - vec2( 0, px.y ) ).rgb; vec3 h = clamp( col * 4.0 - b, - col * 0.8, col * 0.8 ); col = max( vec3( 0.0 ), col + h * uSharp ); }
   float ao = mix( 1.0, texture2D( tAO, uv ).r, uAO ); vec3 lum3 = vec3( 0.2126, 0.7152, 0.0722 ); col *= mix( ao, 1.0, clamp( dot( col, lum3 ) * 0.25, 0.0, 0.6 ) );
+  if ( uInk > 0.0 && dist < 9e4 ) { vec2 o = px * ( 0.75 + uRes.y / 2160.0 ); float a = depthAt( uv + vec2( o.x, 0.0 ) ), b = depthAt( uv - vec2( o.x, 0.0 ) ), c1 = depthAt( uv + vec2( 0.0, o.y ) ), d1 = depthAt( uv - vec2( 0.0, o.y ) ); float k = max( a + b - 2.0 * dist, c1 + d1 - 2.0 * dist ); col *= 1.0 - uInk * smoothstep( 0.012, 0.05, k / dist * uInkK ) * smoothstep( 1500.0, 500.0, dist * uInkK ); } // a thin line where a shape stands before something further off
   col += texture2D( tBloom, uv ).rgb * uBloom; float raw = dot( col, lum3 );
   col *= uExposure;
   if ( uNight > 0.5 ) { float l = pow( raw * uExposure * 5.0, 0.7 ); col = vec3( 0.12, 0.95, 0.32 ) * l * ( 0.85 + 0.3 * hash( gl_FragCoord.xy + uTime ) ); }
@@ -93,8 +94,8 @@ export class Post {
     this.down = new Pass(DOWN, { tIn: u(null), uPx: u(new THREE.Vector2()), uFirst: u(0) });
     this.up = new Pass(UP, { tIn: u(null), tAdd: u(null), uPx: u(new THREE.Vector2()), uK: u(1) });
     this.final = new Pass(FINAL, {
-      tCol: u(null), tDepth: u(null), tAO: u(null), tBloom: u(null), uRes: u(new THREE.Vector2()), uTime: u(0), uExposure: u(1), uBloom: u(0.05), uAO: u(0.9), uGrain: u(0.03), uVignette: u(0.35), uSat: u(1.05), uContrast: u(1.06),
-      uHurt: u(0), uHeat: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
+      tCol: u(null), tDepth: u(null), tAO: u(null), tBloom: u(null), uRes: u(new THREE.Vector2()), uTime: u(0), uExposure: u(1), uBloom: u(0.05), uAO: u(0.9), uGrain: u(0.012), uVignette: u(0.35), uSat: u(1.12), uContrast: u(1.06),
+      uHurt: u(0), uHeat: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uInk: u(0.42), uInkK: u(1), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
       uInvProj: u(new THREE.Matrix4()), uScope: u(new THREE.Vector4(0, 0.94, 0, 0)), uHeatP: u(new THREE.Vector3(1, 1, 0)), uShock: u(new THREE.Vector4()), uBlur: u(0),
     }, D);
     this.u = this.final.u; this.useAO = true; this.samples = 4;
@@ -116,6 +117,6 @@ export class Post {
     }
     let src = this.main.texture, w = this.w, h = this.h; this.chain.forEach((t, i) => { const d = this.down.u; d.tIn.value = src; d.uPx.value.set(1 / w, 1 / h); d.uFirst.value = i ? 0 : 1; this.down.render(r, t); src = t.texture; w = t.width; h = t.height; });
     for (let i = 4; i >= 0; i--) { const p = this.up.u; p.tIn.value = src; p.tAdd.value = this.chain[i].texture; p.uPx.value.set(1 / w, 1 / h); p.uK.value = 0.9; this.up.render(r, this.ups[i]); src = this.ups[i].texture; w = this.ups[i].width; h = this.ups[i].height; }
-    U.tCol.value = this.main.texture; U.tDepth.value = this.main.depthTexture; U.tAO.value = this.ao1.texture; U.tBloom.value = src; U.uInvProj.value.copy(inv); U.uTime.value = time % 1000; this.final.render(r, null);
+    U.tCol.value = this.main.texture; U.tDepth.value = this.main.depthTexture; U.tAO.value = this.ao1.texture; U.tBloom.value = src; U.uInvProj.value.copy(inv); U.uInkK.value = 1.9 / camera.projectionMatrix.elements[5]; U.uTime.value = time % 1000; this.final.render(r, null);
   }
 }

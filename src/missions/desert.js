@@ -26,7 +26,7 @@ function height(x, z) {
 }
 export const desert = {
   id: 'desert', name: 'Dust Crown', place: 'Kharat Pass', nests, clothes: 'sniper_desert', seed: 11,
-  look: { sky: 'qwantani_late_afternoon_puresky', turn: -2.0, sunColor: '#ffd9a6', sunPower: 4.6, ambient: 0.85, fog: { color: '#b9a88c', power: 0.75, sun: '#ffcf96', sunPower: 0.7, density: 0.00055, falloff: 0.011, base: 20, max: 0.94 }, exposure: 0.92, sat: 1.04, contrast: 1.08, lift: [0.004, 0.002, -0.002], gain: [1.02, 1.0, 0.97], heat: 1, bloom: 0.05 },
+  look: { sky: 'qwantani_late_afternoon_puresky', turn: -2.0, sunColor: '#ffd9a6', sunPower: 4.6, ambient: 0.85, fog: { color: '#b9a88c', power: 0.75, sun: '#ffcf96', sunPower: 0.7, density: 0.00055, falloff: 0.011, base: 20, max: 0.94 }, exposure: 0.92, sat: 1.16, contrast: 1.1, lift: [0.004, 0.002, -0.002], gain: [1.02, 1.0, 0.97], heat: 1, bloom: 0.05 },
   air: { rho: 1.05, sound: 347, wind: [2.6, 0.6], gust: 1.1 }, sound: 'desert',
   terrain: {
     size: 1240, far: 7000, height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2600, r) * (ridged(x * 0.0011, z * 0.0011, 5) * 520 - 40); },

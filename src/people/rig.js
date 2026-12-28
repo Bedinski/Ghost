@@ -1,0 +1,177 @@
+// Bodies that move: clips, blending, limbs that reach, and a body that goes limp and still tries.
+// Every bone keeps its turn relative to a T-pose in the body's own frame (facing +z), so one set of clips fits every figure.
+import * as THREE from 'three';
+import { Q, clamp } from '../core/util.js';
+
+const BASE = import.meta.env.BASE_URL;
+export const B = { hips: 0, spine1: 1, spine2: 2, chest: 3, neck: 4, head: 5, lSho: 6, lArm: 7, lFore: 8, lHand: 9, lFing: 10, rSho: 11, rArm: 12, rFore: 13, rHand: 14, rFing: 15, lLeg: 16, lShin: 17, lFoot: 18, lToe: 19, rLeg: 20, rShin: 21, rFoot: 22, rToe: 23 };
+export const NB = 24, PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 9, 3, 11, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22];
+const UPPER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], ARMS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+export const Moves = {
+  clips: null, data: null,
+  async load() { if (this.clips) return this; const [m, b] = await Promise.all([fetch(`${BASE}art/moves.json`).then((r) => r.json()), fetch(`${BASE}art/moves.bin`).then((r) => r.arrayBuffer())]); this.meta = m; this.clips = m.clips; this.data = new Int16Array(b); this.fps = m.fps; return this; },
+  has(n) { return !!this.clips[n]; },
+  length(n) { return this.clips[n].frames / this.fps; },
+  /** Writes the pose at time t into { root (3), q (24 x 4) } */
+  sample(n, t, out) {
+    const c = this.clips[n], D = this.data, W = 3 + NB * 4; let f = t * this.fps, i, j; if (c.kind === 'once') { f = clamp(f, 0, c.frames - 1); i = Math.floor(f); j = Math.min(i + 1, c.frames - 1); } else { f = ((f % c.frames) + c.frames) % c.frames; i = Math.floor(f) % c.frames; j = (i + 1) % c.frames; }
+    const w = f - Math.floor(f), a = c.at + i * W, b = c.at + j * W, r = out.root, q = out.q; for (let k = 0; k < 3; k++) r[k] = (D[a + k] * (1 - w) + D[b + k] * w) / 4000;
+    for (let k = 0; k < NB; k++) { const o = k * 4, p = a + 3 + o, s = b + 3 + o; const dt = D[p] * D[s] + D[p + 1] * D[s + 1] + D[p + 2] * D[s + 2] + D[p + 3] * D[s + 3], u = dt < 0 ? -w : w, v = 1 - w; let x = D[p] * v + D[s] * u, y = D[p + 1] * v + D[s + 1] * u, z = D[p + 2] * v + D[s + 2] * u, e = D[p + 3] * v + D[s + 3] * u; const l = 1 / Math.sqrt(x * x + y * y + z * z + e * e); q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = e * l; }
+    return out;
+  },
+};
+export const makePose = () => ({ root: new Float32Array(3), q: new Float32Array(NB * 4) });
+const blend = (o, a, b, t, list) => { if (!list) { for (let k = 0; k < 3; k++) o.root[k] = a.root[k] + (b.root[k] - a.root[k]) * t; for (let k = 0; k < NB; k++) Q.nlerp(o.q, k * 4, a.q, k * 4, b.q, k * 4, t); } else for (const k of list) Q.nlerp(o.q, k * 4, a.q, k * 4, b.q, k * 4, t); return o; };
+const tq = new Float32Array(8), tv = new Float32Array(6), pa = makePose(), pb = makePose();
+
+// particles of the loose body: [bone whose joint it is]
+const PT = [B.lLeg, B.rLeg, B.lShin, B.rShin, B.lFoot, B.rFoot, B.lToe, B.rToe, B.lArm, B.rArm, B.lFore, B.rFore, B.lHand, B.rHand, B.neck, B.head], NP = 17; // 16: top of the head
+const PR = [0.11, 0.11, 0.065, 0.065, 0.05, 0.05, 0.035, 0.035, 0.09, 0.09, 0.05, 0.05, 0.045, 0.045, 0.08, 0.1, 0.09], PM = [3, 3, 1.4, 1.4, 1, 1, 0.8, 0.8, 3, 3, 1, 1, 0.7, 0.7, 2.4, 1.6, 1.4];
+const STICK = [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [8, 9], [8, 10], [9, 11], [10, 12], [11, 13], [0, 8], [1, 9], [0, 9], [1, 8], [14, 8], [14, 9], [14, 15], [15, 16], [14, 0], [14, 1]];
+const KEEP = [[0, 4, 0.62], [1, 5, 0.62], [8, 12, 0.42], [9, 13, 0.42], [2, 3, 0.2], [15, 0, 0.82], [15, 1, 0.82], [16, 8, 0.75], [16, 9, 0.75], [2, 8, 0.72], [3, 9, 0.72], [2, 9, 0.66], [3, 8, 0.66], [2, 6, 0.8], [3, 7, 0.8], [12, 0, 0.18], [13, 1, 0.18]]; // may not fold closer than this share of their T-pose reach
+
+export class Body {
+  /** fig: { bind: joints as modelled, align: [quat], off: offsets in T-pose, tall, scale (leg length against the clips) , top: head height above head joint } */
+  constructor(fig) {
+    this.fig = fig; this.pos = new THREE.Vector3(); this.yaw = 0; this.lean = [0, 0]; this.pose = makePose(); this.from = makePose(); this.fromW = 0; this.fromRate = 0;
+    this.base = { name: 'idle', t: 0, rate: 1 }; this.old = null; this.fade = 1; this.fadeRate = 4; this.up = null; this.upW = 0; this.upTo = 0; this.upRate = 5;
+    this.jp = new Float32Array(NB * 3); this.jq = new Float32Array(NB * 4); this.top = new Float32Array(3); this.bones = new Float32Array(12 * 12 * 4); this.tex = new THREE.DataTexture(this.bones, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
+    const self = this; this.skeleton = { boneTexture: this.tex, bones: [], boneInverses: [], boneMatrices: this.bones, frame: -1, update() { self.tex.needsUpdate = true; }, computeBoneTexture() { return this; }, dispose() { self.tex.dispose(); } };
+    this.twist = new Float32Array(NB * 3); this.twistV = new Float32Array(NB * 3); this.flinchy = false; this.aim = { yaw: 0, pitch: 0, w: 0 }; this.look = { yaw: 0, pitch: 0 }; this.reach = [null, null]; this.curl = [0.35, 0.35]; this.loose = null; this.gone = new Uint8Array(NB); this.mute = {}; this.speedNow = 0;
+  }
+  dispose() { this.tex.dispose(); }
+
+  play(name, { fade = 0.25, rate = 1, at = 0, sync = false } = {}) {
+    if (!Moves.has(name)) name = 'idle'; if (this.base.name === name) { this.base.rate = rate; return; } const c = Moves.clips[name], o = this.base, oc = Moves.clips[o.name]; let t = at; if (sync && c.kind === 'gait' && oc.kind === 'gait') t = ((o.t * Moves.fps / oc.frames) % 1) * c.frames / Moves.fps;
+    if (this.fade < 0.6 && this.old) this.freeze(fade); else this.old = o; this.fade = fade <= 0 ? 1 : 0; this.fadeRate = 1 / Math.max(0.01, fade); this.base = { name, t, rate };
+  }
+  /** Something else for spine and arms (or arms alone) while the legs carry on. */
+  over(name, { fade = 0.25, rate = 1, arms = false, at = 0 } = {}) { this.upRate = 1 / Math.max(0.01, fade); if (!name) { this.upTo = 0; return; } if (!Moves.has(name)) return; if (!this.up || this.up.name !== name) this.up = { name, t: at, rate, arms }; this.up.arms = arms; this.up.rate = rate; this.upTo = 1; }
+  /** Ease out of whatever the body looks like this instant. */
+  freeze(time = 0.3) { // the snapshot is kept in the body's own frame
+    const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw), x = this.jp[0] - this.pos.x, y = this.jp[1] - this.pos.y, z = this.jp[2] - this.pos.z, k = this.fig.scale; this.from.root[0] = (x * c + z * s) / k; this.from.root[1] = (y - (this.fig.lift || 0)) / k; this.from.root[2] = (-x * s + z * c) / k; tq[0] = 0; tq[1] = Math.sin(-this.yaw / 2); tq[2] = 0; tq[3] = Math.cos(-this.yaw / 2); for (let i = 0; i < NB; i++) Q.mul(this.from.q, i * 4, tq, 0, this.jq, i * 4); this.fromW = 1; this.fromRate = 1 / Math.max(0.01, time); this.old = null; this.fade = 1;
+  }
+  done() { const c = Moves.clips[this.base.name]; return c.kind === 'once' && this.base.t * Moves.fps >= c.frames - 1; }
+  progress() { return this.base.t * Moves.fps / Moves.clips[this.base.name].frames; }
+  /** A jolt: turns bones about an axis (world) and lets them spring back. */
+  jolt(bone, ax, ay, az, amount) { const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw), x = ax * c + az * s, z = -ax * s + az * c; let b = bone, k = amount; for (let n = 0; n < 4 && b >= 0; n++) { const o = b * 3; this.twistV[o] += x * k; this.twistV[o + 1] += ay * k; this.twistV[o + 2] += z * k; k *= 0.55; b = PARENT[b]; } this.flinchy = true; }
+
+  update(dt) {
+    if (this.loose) { this.stepLoose(dt); return; }
+    const b = this.base, P = this.pose; b.t += dt * b.rate; Moves.sample(b.name, b.t, P);
+    if (this.old) { this.fade += dt * this.fadeRate; if (this.fade >= 1) this.old = null; else { this.old.t += dt * this.old.rate; Moves.sample(this.old.name, this.old.t, pa); const t = this.fade * this.fade * (3 - 2 * this.fade); blend(P, pa, P, t); } }
+    if (this.up) { this.upW = clamp(this.upW + Math.sign(this.upTo - this.upW) * dt * this.upRate); if (this.upW <= 0 && !this.upTo) this.up = null; else { this.up.t += dt * this.up.rate; Moves.sample(this.up.name, this.up.t, pb); const t = this.upW * this.upW * (3 - 2 * this.upW); this.levelled(P, pb, this.up.arms); blend(P, P, pb, t, this.up.arms ? ARMS : UPPER); } }
+    if (this.fromW > 0) { this.fromW -= dt * this.fromRate; if (this.fromW > 0) { const t = this.fromW * this.fromW * (3 - 2 * this.fromW); blend(P, P, this.from, t); } }
+    this.solve(dt);
+  }
+  /** Turns an upper-body pose so that it sits on the hips (or the chest) of the pose below. */
+  levelled(P, U, arms) { const r = arms ? 3 : 0, q = tq; q[0] = -U.q[r * 4]; q[1] = -U.q[r * 4 + 1]; q[2] = -U.q[r * 4 + 2]; q[3] = U.q[r * 4 + 3]; Q.mul(q, 4, P.q, r * 4, q, 0); if (!arms) { const y = q[5], w = q[7], l = 1 / (Math.hypot(y, w) || 1); q[4] = 0; q[5] = y * l; q[6] = 0; q[7] = w * l; } const list = arms ? ARMS : UPPER, d = Body.t4; for (const k of list) { Q.mul(d, 0, q, 4, U.q, k * 4); U.q[k * 4] = d[0]; U.q[k * 4 + 1] = d[1]; U.q[k * 4 + 2] = d[2]; U.q[k * 4 + 3] = d[3]; } }
+
+  /** Pose -> joints in the world. */
+  solve(dt) {
+    const P = this.pose, q = P.q, L = this.look, A = this.aim, d = Body.t4;
+    const bend = (k, yaw, pitch) => { const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2); tq[0] = cy * sp; tq[1] = sy * cp; tq[2] = -sy * sp; tq[3] = cy * cp; Q.mul(d, 0, tq, 0, q, k * 4); q[k * 4] = d[0]; q[k * 4 + 1] = d[1]; q[k * 4 + 2] = d[2]; q[k * 4 + 3] = d[3]; };
+    if (A.w > 0 && (A.yaw || A.pitch)) { bend(1, A.yaw * 0.33 * A.w, A.pitch * 0.33 * A.w); bend(2, A.yaw * 0.66 * A.w, A.pitch * 0.66 * A.w); for (let k = 3; k < 16; k++) bend(k, A.yaw * A.w, A.pitch * A.w); }
+    if (L.yaw || L.pitch) { bend(4, L.yaw * 0.4, L.pitch * 0.4); bend(5, L.yaw, L.pitch); }
+    if (this.flinchy) { let any = 0; const T = this.twist, V = this.twistV; for (let i = 0; i < T.length; i++) { V[i] += (-150 * T[i] - 15 * V[i]) * dt; T[i] = clamp(T[i] + V[i] * dt, -0.9, 0.9); any += Math.abs(T[i]) + Math.abs(V[i]) * 0.05; } if (any < 0.01) { this.flinchy = false; T.fill(0); V.fill(0); } for (let k = 0; k < NB; k++) { let x = 0, y = 0, z = 0; for (let p = k; p >= 0; p = PARENT[p]) { x += T[p * 3]; y += T[p * 3 + 1]; z += T[p * 3 + 2]; } const a = Math.hypot(x, y, z); if (a < 1e-4) continue; const s = Math.sin(a / 2) / a; tq[0] = x * s; tq[1] = y * s; tq[2] = z * s; tq[3] = Math.cos(a / 2); Q.mul(d, 0, tq, 0, q, k * 4); q[k * 4] = d[0]; q[k * 4 + 1] = d[1]; q[k * 4 + 2] = d[2]; q[k * 4 + 3] = d[3]; } }
+    // into the world
+    const y0 = Math.sin(this.yaw / 2), w0 = Math.cos(this.yaw / 2), R = this.jq, S = this.fig.scale; tq[0] = this.lean[0]; tq[1] = 0; tq[2] = this.lean[1]; tq[3] = Math.sqrt(Math.max(0, 1 - tq[0] * tq[0] - tq[2] * tq[2])); tq[4] = 0; tq[5] = y0; tq[6] = 0; tq[7] = w0; Q.mul(d, 0, tq, 0, tq, 4); const f = Body.t5; f.set(d); for (let k = 0; k < NB; k++) Q.mul(R, k * 4, f, 0, q, k * 4);
+    Q.rot(tv, 0, f, 0, P.root[0] * S, P.root[1] * S, P.root[2] * S); const p = this.jp; p[0] = this.pos.x + tv[0]; p[1] = this.pos.y + tv[1] + (this.fig.lift || 0); p[2] = this.pos.z + tv[2]; this.chain();
+    if (this.feet) this.plant(); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
+  }
+  chain(from = 1) { const p = this.jp, R = this.jq, O = this.fig.off; for (let k = from; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; } }
+  /** Bends a two-bone limb so that its end gets to a place. */
+  bendTo(a, b, c, tx, ty, tz, w = 1) {
+    const p = this.jp, A = a * 3, Bk = b * 3, Ck = c * 3; if (w < 1) { tx = p[Ck] + (tx - p[Ck]) * w; ty = p[Ck + 1] + (ty - p[Ck + 1]) * w; tz = p[Ck + 2] + (tz - p[Ck + 2]) * w; } const ax = p[A], ay = p[A + 1], az = p[A + 2]; let bx = p[Bk] - ax, by = p[Bk + 1] - ay, bz = p[Bk + 2] - az; const cx = p[Ck] - p[Bk], cy = p[Ck + 1] - p[Bk + 1], cz = p[Ck + 2] - p[Bk + 2], l1 = Math.hypot(bx, by, bz), l2 = Math.hypot(cx, cy, cz);
+    let dx = tx - ax, dy = ty - ay, dz = tz - az, D = Math.hypot(dx, dy, dz) || 1e-4; const m = clamp(D, Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.002); dx /= D; dy /= D; dz /= D; const u = (l1 * l1 + m * m - l2 * l2) / (2 * m), h = Math.sqrt(Math.max(0, l1 * l1 - u * u)); const k = bx * dx + by * dy + bz * dz; let ex = bx - dx * k, ey = by - dy * k, ez = bz - dz * k, el = Math.hypot(ex, ey, ez); if (el < 1e-3) { ex = -dz; ey = -1; ez = dx; const kk = ex * dx + ey * dy + ez * dz; ex -= dx * kk; ey -= dy * kk; ez -= dz * kk; el = Math.hypot(ex, ey, ez) || 1; } ex /= el; ey /= el; ez /= el;
+    const nx = dx * u + ex * h, ny = dy * u + ey * h, nz = dz * u + ez * h, d = Body.t4; Q.arc(d, 0, bx, by, bz, nx, ny, nz); this.turnBone(a, d); const ex2 = dx * m - nx, ey2 = dy * m - ny, ez2 = dz * m - nz; Q.arc(d, 0, cx, cy, cz, ex2, ey2, ez2); this.turnBone(b, d); p[Bk] = ax + nx; p[Bk + 1] = ay + ny; p[Bk + 2] = az + nz; p[Ck] = ax + dx * m; p[Ck + 1] = ay + dy * m; p[Ck + 2] = az + dz * m;
+  }
+  turnBone(k, d) { const t = Body.t5; Q.mul(t, 0, d, 0, this.jq, k * 4); const o = k * 4; this.jq[o] = t[0]; this.jq[o + 1] = t[1]; this.jq[o + 2] = t[2]; this.jq[o + 3] = t[3]; }
+  after(k) { const p = this.jp, a = PARENT[k], O = this.fig.off; Q.rot(tv, 0, this.jq, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; }
+  /** side 0 left, 1 right. r: { x, y, z, w, q? } the hand's joint goes there, turned like q */
+  grab(side, r) { const a = side ? B.rArm : B.lArm; if (this.gone[a + 1]) return; this.bendTo(a, a + 1, a + 2, r.x, r.y, r.z, r.w ?? 1); if (r.q) Q.nlerp(this.jq, (a + 2) * 4, this.jq, (a + 2) * 4, r.q, 0, r.w ?? 1); this.after(a + 3); }
+  /** Feet follow the ground under them. this.feet(x, z, y) -> ground height */
+  plant() {
+    const p = this.jp, g0 = this.pos.y, L = B.lFoot * 3, R = B.rFoot * 3, a = clamp(this.feet(p[L], p[L + 2], g0) - g0, -0.55, 0.55), b = clamp(this.feet(p[R], p[R + 2], g0) - g0, -0.55, 0.55), low = Math.min(a, b, 0); if (Math.abs(a) < 0.012 && Math.abs(b) < 0.012) return; for (let k = 0; k < NB; k++) p[k * 3 + 1] += low; const la = p[L + 1] - low + a, lb = p[R + 1] - low + b;
+    this.bendTo(B.lLeg, B.lShin, B.lFoot, p[L], la, p[L + 2]); this.bendTo(B.rLeg, B.rShin, B.rFoot, p[R], lb, p[R + 2]); this.after(B.lToe); this.after(B.rToe);
+  }
+  /** Joints -> matrices for the skin. */
+  skin() {
+    const p = this.jp, R = this.jq, F = this.fig, M = this.bones, A = F.align, Bn = F.bind, d = Body.t4; const c0 = this.curl[0], c1 = this.curl[1];
+    for (let k = 0; k < NB; k++) {
+      if (k === 10 || k === 15) { const s = k === 10 ? 1 : -1, a = (k === 10 ? c0 : c1) * 1.9; tq[0] = 0; tq[1] = 0; tq[2] = Math.sin(-a * s / 2); tq[3] = Math.cos(a / 2); Q.mul(R, k * 4, R, (k - 1) * 4, tq, 0); } // fingers close about the palm
+      Q.mul(d, 0, R, k * 4, A, k * 4); const x = d[0], y = d[1], z = d[2], w = d[3], o = k * 16, bx = Bn[k * 3], by = Bn[k * 3 + 1], bz = Bn[k * 3 + 2];
+      const m0 = 1 - 2 * (y * y + z * z), m1 = 2 * (x * y + z * w), m2 = 2 * (x * z - y * w), m4 = 2 * (x * y - z * w), m5 = 1 - 2 * (x * x + z * z), m6 = 2 * (y * z + x * w), m8 = 2 * (x * z + y * w), m9 = 2 * (y * z - x * w), m10 = 1 - 2 * (x * x + y * y);
+      M[o] = m0; M[o + 1] = m1; M[o + 2] = m2; M[o + 3] = 0; M[o + 4] = m4; M[o + 5] = m5; M[o + 6] = m6; M[o + 7] = 0; M[o + 8] = m8; M[o + 9] = m9; M[o + 10] = m10; M[o + 11] = 0; M[o + 12] = p[k * 3] - (m0 * bx + m4 * by + m8 * bz); M[o + 13] = p[k * 3 + 1] - (m1 * bx + m5 * by + m9 * bz); M[o + 14] = p[k * 3 + 2] - (m2 * bx + m6 * by + m10 * bz); M[o + 15] = 1;
+    }
+    Q.rot(this.top, 0, R, B.head * 4, 0, F.top, 0.02); this.top[0] += p[15]; this.top[1] += p[16]; this.top[2] += p[17];
+  }
+  at(k, out) { return out.set(this.jp[k * 3], this.jp[k * 3 + 1], this.jp[k * 3 + 2]); }
+  /** A place given in a bone's own frame. */
+  on(k, x, y, z, out) { Q.rot(tv, 0, this.jq, k * 4, x, y, z); return out.set(this.jp[k * 3] + tv[0], this.jp[k * 3 + 1] + tv[1], this.jp[k * 3 + 2] + tv[2]); }
+
+  // ---- the loose body ------------------------------------------------------------------------------------------------
+  /** world(x, z, y) -> ground height; push(p, r) pushes a point out of solids. */
+  drop(world, push, vel) {
+    const x = new Float32Array(NP * 3), o = new Float32Array(NP * 3), p = this.jp; for (let i = 0; i < NP; i++) for (let k = 0; k < 3; k++) x[i * 3 + k] = i < 16 ? p[PT[i] * 3 + k] : this.top[k]; o.set(x); if (vel) for (let i = 0; i < NP; i++) for (let k = 0; k < 3; k++) o[i * 3 + k] -= vel[k] / 60; if (this.lastJ && this.lastDt) for (let i = 0; i < 16; i++) for (let k = 0; k < 3; k++) o[i * 3 + k] -= clamp((p[PT[i] * 3 + k] - this.lastJ[PT[i] * 3 + k]) / this.lastDt, -5, 5) / 60;
+    const F = this.fig, rest = Body.restPoints(F), len = STICK.map(([a, b]) => dist(rest, a, b)), keep = KEEP.map(([a, b, s]) => dist(rest, a, b) * s); this.loose = { x, o, len, keep, world, push, acc: 0, calm: 0, time: 0, pull: null, pullW: 0, stiff: new Float32Array(NP).fill(1), still: false, wet: 0 }; return this.loose;
+  }
+  static restPoints(F) { const j = new Float32Array(NP * 3), a = new Float32Array(NB * 3); for (let k = 1; k < NB; k++) for (let c = 0; c < 3; c++) a[k * 3 + c] = a[PARENT[k] * 3 + c] + F.off[k * 3 + c]; for (let i = 0; i < 16; i++) for (let c = 0; c < 3; c++) j[i * 3 + c] = a[PT[i] * 3 + c]; j[48] = a[15]; j[49] = a[16] + F.top; j[50] = a[17] + 0.02; return j; }
+  /** Push the loose body at a point of the world. */
+  shove(x, y, z, dx, dy, dz, r = 0.35) { const L = this.loose; if (!L) return; L.still = false; L.calm = 0; for (let i = 0; i < NP; i++) { const a = L.x[i * 3] - x, b = L.x[i * 3 + 1] - y, c = L.x[i * 3 + 2] - z, w = Math.exp(-(a * a + b * b + c * c) / (r * r)) / PM[i] / 60; L.o[i * 3] -= dx * w; L.o[i * 3 + 1] -= dy * w; L.o[i * 3 + 2] -= dz * w; } }
+  /** The body tries to take up a clip's pose where it lies. w: strength 0..1 */
+  strive(name, w, rate = 1) { const L = this.loose; if (!L) return; if (!name || !Moves.has(name)) { L.pull = null; return; } if (!L.pull || L.pull.name !== name) L.pull = { name, t: 0, rate, pose: makePose() }; L.pull.rate = rate; L.pullW = w; }
+  stepLoose(dt) {
+    const L = this.loose; L.time += dt; if (L.still && !L.pull) return; L.acc = Math.min(L.acc + dt, 0.05); const h = 1 / 60; let moved = 0, stepped = false; if (L.pull) this.targets(L, dt);
+    while (L.acc >= h) {
+      L.acc -= h; stepped = true; const x = L.x, o = L.o; for (let i = 0; i < NP; i++) { const a = i * 3, drag = 0.988; for (let k = 0; k < 3; k++) { const v = (x[a + k] - o[a + k]) * drag; o[a + k] = x[a + k]; x[a + k] += clamp(v, -0.35, 0.35) - (k === 1 ? 9.8 * h * h : 0); } }
+      const settle = L.pull ? clamp(1.25 - ((x[1] + x[4]) / 2 - L.world(x[0], x[2], x[1])) / 0.62, 0.04, 1) : 0; if (L.pull) for (let i = 0; i < NP; i++) { const w = L.pullW * L.stiff[i] * 0.2 * settle, a = i * 3; for (let k = 0; k < 3; k++) { const d = (L.goal[a + k] - x[a + k]) * w; x[a + k] += d; o[a + k] += d * 0.75; } }
+      for (let n = 0; n < 7; n++) {
+        for (let s = 0; s < STICK.length; s++) stick(x, STICK[s][0], STICK[s][1], L.len[s], 1); for (let s = 0; s < KEEP.length; s++) { const [a, b] = KEEP[s], d = dist(x, a, b); if (d < L.keep[s]) stick(x, a, b, L.keep[s], 0.6); }
+        this.hinge(x);
+      }
+      for (let i = 0; i < NP; i++) { const a = i * 3, g = L.world(x[a], x[a + 2], x[a + 1]) + PR[i]; if (L.push && (i & 1) === (L.odd ? 1 : 0)) L.push(x, a, PR[i]); if (x[a + 1] < g) { const deep = g - x[a + 1]; x[a + 1] = g; const f = Math.min(1, 0.55 + deep * 8); o[a] += (x[a] - o[a]) * f; o[a + 2] += (x[a + 2] - o[a + 2]) * f; o[a + 1] = x[a + 1]; if (deep > 0.03 && L.time < 6) L.thud = Math.max(L.thud || 0, deep); } moved = Math.max(moved, Math.abs(x[a] - o[a]) + Math.abs(x[a + 1] - o[a + 1]) + Math.abs(x[a + 2] - o[a + 2])); } L.odd = !L.odd;
+    }
+    if (stepped) { L.calm = moved < 0.004 ? L.calm + dt : 0; if (L.calm > 0.7 && !L.pull) L.still = true; } this.fromPoints(L);
+  }
+  hinge(x) { // knees bend forward, elbows back: judged against the way the pelvis and chest face
+    const f = Body.f; frame(x, 0, 1, 14, f); for (const [a, b, c] of [[0, 2, 4], [1, 3, 5]]) { const m = [(x[a * 3] + x[c * 3]) / 2 - x[b * 3], (x[a * 3 + 1] + x[c * 3 + 1]) / 2 - x[b * 3 + 1], (x[a * 3 + 2] + x[c * 3 + 2]) / 2 - x[b * 3 + 2]], d = m[0] * f[6] + m[1] * f[7] + m[2] * f[8]; if (d > 0.01) { const k = (d - 0.01) * 0.5; for (let q = 0; q < 3; q++) { x[b * 3 + q] += f[6 + q] * k; x[a * 3 + q] -= f[6 + q] * k * 0.3; x[c * 3 + q] -= f[6 + q] * k * 0.5; } } }
+  }
+  /** Where the pulled pose would put each particle, laid over the pelvis as it lies now. */
+  targets(L, dt) {
+    const T = L.pull; T.t += dt * T.rate; Moves.sample(T.name, T.t, T.pose); const f = Body.f; frame(L.x, 0, 1, 14, f); const hx = (L.x[0] + L.x[3]) / 2, hy = (L.x[1] + L.x[4]) / 2, hz = (L.x[2] + L.x[5]) / 2; // heading: along the spine when lying, along the front when upright
+    const q = T.pose.q; const ub = Q.rot(tv, 0, q, 0, 0, 1, 0), cu = [tv[0], tv[1], tv[2]]; Q.rot(tv, 0, q, 0, 0, 0, 1); const cf = [tv[0], tv[1], tv[2]], lying = Math.abs(cu[1]) < 0.6; let ax, az, bx, bz; if (lying) { ax = f[3]; az = f[5]; bx = cu[0]; bz = cu[2]; } else { ax = f[6]; az = f[8]; bx = cf[0]; bz = cf[2]; if (Math.hypot(ax, az) < 0.3) { ax = f[3] * -Math.sign(f[7] || 1); az = f[5] * -Math.sign(f[7] || 1); } } void ub;
+    const want = Math.atan2(ax, az) - Math.atan2(bx, bz); L.head = L.head === undefined ? want : L.head + Math.atan2(Math.sin(want - L.head), Math.cos(want - L.head)) * 0.05; const y0 = Math.sin(L.head / 2), w0 = Math.cos(L.head / 2), R = Body.tR, P = Body.tP, O = this.fig.off, S = this.fig.scale; tq[0] = 0; tq[1] = y0; tq[2] = 0; tq[3] = w0; for (let k = 0; k < NB; k++) Q.mul(R, k * 4, tq, 0, q, k * 4);
+    const g = L.world(hx, hz, hy); P[0] = hx; P[1] = g + T.pose.root[1] * S + (this.fig.lift || 0); P[2] = hz; for (let k = 1; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); P[k * 3] = P[a * 3] + tv[0]; P[k * 3 + 1] = P[a * 3 + 1] + tv[1]; P[k * 3 + 2] = P[a * 3 + 2] + tv[2]; }
+    L.goal ||= new Float32Array(NP * 3); for (let i = 0; i < 16; i++) for (let k = 0; k < 3; k++) L.goal[i * 3 + k] = P[PT[i] * 3 + k]; Q.rot(tv, 0, R, B.head * 4, 0, this.fig.top, 0.02); for (let k = 0; k < 3; k++) L.goal[48 + k] = P[15 + k] + tv[k]; for (let i = 0; i < NP; i++) { const a = i * 3, gy = L.world(L.goal[a], L.goal[a + 2], L.goal[a + 1] + 0.3) - g; L.goal[a + 1] += gy * clamp(1.2 - (L.goal[a + 1] - g)); }
+  }
+  /** Loose particles -> joint turns, then the same skinning as ever. */
+  fromPoints(L) {
+    const x = L.x, R = this.jq, p = this.jp, O = this.fig.off, f = Body.f, d = Body.t4; frame(x, 0, 1, 14, f); quat(f, R, 0); frame(x, 8, 9, 14, f, true); quat(f, R, 3 * 4); // pelvis, chest
+    Q.nlerp(R, 4, R, 0, R, 12, 0.33); Q.nlerp(R, 8, R, 0, R, 12, 0.67); for (let k = 0; k < 3; k++) p[k] = (x[k] + x[3 + k]) / 2; Q.rot(tv, 0, R, 0, (O[48] + O[60]) / 2, (O[49] + O[61]) / 2, (O[50] + O[62]) / 2); p[0] -= tv[0]; p[1] -= tv[1]; p[2] -= tv[2];
+    const aim = (k, par, to, i) => { // bone k follows its parent, then swings so that joint `to` meets particle i
+      for (let c = 0; c < 4; c++) R[k * 4 + c] = R[par * 4 + c]; this.after(k); Q.rot(tv, 0, R, k * 4, O[to * 3], O[to * 3 + 1], O[to * 3 + 2]); Q.arc(d, 0, tv[0], tv[1], tv[2], x[i * 3] - p[k * 3], x[i * 3 + 1] - p[k * 3 + 1], x[i * 3 + 2] - p[k * 3 + 2]); this.turnBone(k, d); };
+    this.after(1); this.after(2); this.after(3); aim(4, 3, 5, 15); for (let c = 0; c < 4; c++) R[20 + c] = R[16 + c]; this.after(5); Q.rot(tv, 0, R, 20, 0, this.fig.top, 0.02); Q.arc(d, 0, tv[0], tv[1], tv[2], x[48] - p[15], x[49] - p[16], x[50] - p[17]); this.turnBone(5, d);
+    for (const [s, a, e, h] of [[6, 8, 10, 12], [11, 9, 11, 13]]) { aim(s, 3, s + 1, a); aim(s + 1, s, s + 2, e); aim(s + 2, s + 1, s + 3, h); for (const k of [s + 3, s + 4]) { for (let c = 0; c < 4; c++) R[k * 4 + c] = R[(k - 1) * 4 + c]; this.after(k); } }
+    for (const [l, kn, an, to] of [[16, 2, 4, 6], [20, 3, 5, 7]]) { aim(l, 0, l + 1, kn); aim(l + 1, l, l + 2, an); aim(l + 2, l + 1, l + 3, to); for (let c = 0; c < 4; c++) R[(l + 3) * 4 + c] = R[(l + 2) * 4 + c]; this.after(l + 3); }
+    this.skin(); this.pos.set(p[0], Math.min(p[1], L.world(p[0], p[2], p[1])), p[2]);
+  }
+  /** Back under control: the present shape eases into the clip. heading: which way the body faces */
+  gather(name, fade = 0.6, o = {}) { const f = Body.f, L = this.loose; if (!L) return; frame(L.x, 0, 1, 14, f); const lying = Math.abs(f[4]) < 0.6; this.yaw = o.yaw ?? (lying && o.alongSpine ? Math.atan2(f[3], f[5]) : lying ? Math.atan2(f[3], f[5]) + (f[7] > 0 ? Math.PI : 0) : Math.atan2(f[6], f[8])); this.pos.y = L.world(this.pos.x, this.pos.z, this.jp[1]); this.freeze(fade); this.loose = null; const n = Moves.has(name) ? name : 'idle'; this.base = { name: n, t: o.at || 0, rate: o.rate || 1 }; this.old = null; this.fade = 1; }
+  /** Which way is the chest? 1: face up, -1: face down, 0: on the side or upright */
+  facing() { Q.rot(tv, 0, this.jq, 12, 0, 0, 1); return tv[1] > 0.45 ? 1 : tv[1] < -0.45 ? -1 : 0; }
+  remember(dt) { (this.lastJ ||= new Float32Array(NB * 3)).set(this.jp); this.lastDt = dt; }
+}
+Body.t4 = new Float32Array(4); Body.t5 = new Float32Array(4); Body.f = new Float32Array(9); Body.tR = new Float32Array(NB * 4); Body.tP = new Float32Array(NB * 3);
+
+const dist = (x, a, b) => Math.hypot(x[a * 3] - x[b * 3], x[a * 3 + 1] - x[b * 3 + 1], x[a * 3 + 2] - x[b * 3 + 2]);
+function stick(x, a, b, len, k) { const A = a * 3, C = b * 3, dx = x[C] - x[A], dy = x[C + 1] - x[A + 1], dz = x[C + 2] - x[A + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-5, m = PM[a] + PM[b], e = (d - len) / d * k, u = e * PM[b] / m, v = e * PM[a] / m; x[A] += dx * u; x[A + 1] += dy * u; x[A + 2] += dz * u; x[C] -= dx * v; x[C + 1] -= dy * v; x[C + 2] -= dz * v; }
+/** Axes from a left and a right point and one above (or, for the chest, the pelvis below): f = side, up, front */
+function frame(x, l, r, t, f, below) {
+  let sx = x[l * 3] - x[r * 3], sy = x[l * 3 + 1] - x[r * 3 + 1], sz = x[l * 3 + 2] - x[r * 3 + 2], ux, uy, uz; const mx = (x[l * 3] + x[r * 3]) / 2, my = (x[l * 3 + 1] + x[r * 3 + 1]) / 2, mz = (x[l * 3 + 2] + x[r * 3 + 2]) / 2;
+  if (below) { ux = mx - (x[0] + x[3]) / 2; uy = my - (x[1] + x[4]) / 2; uz = mz - (x[2] + x[5]) / 2; } else { ux = x[t * 3] - mx; uy = x[t * 3 + 1] - my; uz = x[t * 3 + 2] - mz; }
+  let a = 1 / (Math.hypot(sx, sy, sz) || 1); sx *= a; sy *= a; sz *= a; const k = ux * sx + uy * sy + uz * sz; ux -= sx * k; uy -= sy * k; uz -= sz * k; a = 1 / (Math.hypot(ux, uy, uz) || 1); ux *= a; uy *= a; uz *= a; f[0] = sx; f[1] = sy; f[2] = sz; f[3] = ux; f[4] = uy; f[5] = uz; f[6] = sy * uz - sz * uy; f[7] = sz * ux - sx * uz; f[8] = sx * uy - sy * ux;
+}
+const mq = new THREE.Matrix4(), qq = new THREE.Quaternion();
+function quat(f, o, i) { mq.set(f[0], f[3], f[6], 0, f[1], f[4], f[7], 0, f[2], f[5], f[8], 0, 0, 0, 0, 1); qq.setFromRotationMatrix(mq); o[i] = qq.x; o[i + 1] = qq.y; o[i + 2] = qq.z; o[i + 3] = qq.w; }
