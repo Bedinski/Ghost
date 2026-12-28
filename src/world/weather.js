@@ -44,3 +44,13 @@ export function water(land, level, area, { color = '#3a4430', shallow = '#6d6a4a
       normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }` });
   const w = new THREE.Mesh(g, m); w.receiveShadow = true; w.raycast = () => {}; w.renderOrder = 2; g.computeBoundingSphere(); return w;
 }
+
+/** Light that street lamps throw on the ground and into the rain, without costing a light each. list: [[x, y of the ground, z, height of the lamp]] */
+export function pools(list, { color = '#ffc98a', r = 7, power = 0.5 } = {}) {
+  const P = [], Q = [], I = []; const quad = (a, b, c, d, k) => { const i = P.length / 3; for (const v of [a, b, c, d]) P.push(...v); Q.push(-1, -1, k, 1, -1, k, 1, 1, k, -1, 1, k); I.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+  for (const [x, y, z, h] of list) { quad([x - r, y + 0.03, z + r], [x + r, y + 0.03, z + r], [x + r, y + 0.03, z - r], [x - r, y + 0.03, z - r], 0); for (const [a, b] of [[1, 0], [0, 1]]) { const w = h * 0.62; quad([x - a * w, y, z - b * w], [x + a * w, y, z + b * w], [x + a * w, y + h, z + b * w], [x - a * w, y + h, z - b * w], 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(Q, 3)); g.setIndex(I);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uC: { value: new THREE.Color(color).multiplyScalar(power) } },
+    vertexShader: 'attribute vec3 aQ; varying vec3 vQ; varying float vD; void main() { vQ = aQ; vec4 p = viewMatrix * vec4( position, 1.0 ); vD = - p.z; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform vec3 uC; varying vec3 vQ; varying float vD; void main() { float a; if ( vQ.z < 0.5 ) { float d = length( vQ.xy ); a = pow( max( 0.0, 1.0 - d ), 1.6 ) * 0.9; } else { float t = 0.5 - 0.5 * vQ.y, w = abs( vQ.x ) / max( 0.04, t ); a = pow( max( 0.0, 1.0 - w ), 1.3 ) * ( 1.0 - t ) * 0.10; } gl_FragColor = vec4( uC * a * exp( - vD * 0.0012 ), 1.0 ); }' })); m.raycast = () => {}; m.renderOrder = 3; m.onBeforeRender = () => {}; return m;
+}

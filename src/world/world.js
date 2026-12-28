@@ -29,7 +29,7 @@ export class World {
     const s = ++this.stamp; let i = Math.floor(o.x / C), j = Math.floor(o.z / C); const si = d.x > 0 ? 1 : -1, sj = d.z > 0 ? 1 : -1, tx = Math.abs(d.x) > 1e-9 ? C / Math.abs(d.x) : 1e12, tz = Math.abs(d.z) > 1e-9 ? C / Math.abs(d.z) : 1e12;
     let nx = Math.abs(d.x) > 1e-9 ? ((d.x > 0 ? i + 1 : i) * C - o.x) / d.x : 1e12, nz = Math.abs(d.z) > 1e-9 ? ((d.z > 0 ? j + 1 : j) * C - o.z) / d.z : 1e12, t = 0; out.length = 0;
     for (let n = 0; n < 400; n++) {
-      const l = this.grid.get(KEY(i, j)); if (l) for (const c of l) { if (c.seen === s) continue; c.seen = s; if (c.off || (sight && c.clear)) continue; this.hit(c, o, d, max, out); }
+      const l = this.grid.get(KEY(i, j)); if (l) for (const c of l) { if (c.seen === s) continue; c.seen = s; if (c.off || c.ghost || (sight && c.clear)) continue; this.hit(c, o, d, max, out); }
       t = Math.min(nx, nz); if (t > max) break; if (nx < nz) { i += si; nx += tx; } else { j += sj; nz += tz; }
     }
     for (const m of this.movers) if (!m.off) m.cast(o, d, max, out, sight); if (out.length > 1) out.sort((p, q) => p.t0 - q.t0); return out;

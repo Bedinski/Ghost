@@ -121,6 +121,7 @@ export class Kit {
   hitPane(p, point) {
     if (p.broken) return false; const l = point.clone().applyMatrix4(p.matrix.clone().invert()), A = this.hitAttr; p.hits.push(l); const n = p.hits.length;
     if (p.kind !== 'armglass' && (n > 2 || this.rng.chance(0.22 + 0.3 * (n - 1)))) { p.broken = true; this.paneMesh.setMatrixAt(p.i, new THREE.Matrix4().makeScale(0, 0, 0)); this.paneMesh.instanceMatrix.needsUpdate = true; p.col.off = true; return true; }
+    if (p.kind === 'armglass') { const near = p.hits.filter((q) => q.distanceTo(l) < 0.45).length; p.col.thick = Math.min(p.col.thick, MATTER.armglass.thick * Math.max(0.2, 1 - 0.3 * near)); } // every hit close to the last weakens it
     const o = ((n - 1) % 2) * 2; A.array[p.i * 4 + o] = l.x; A.array[p.i * 4 + o + 1] = l.y; A.needsUpdate = true; return false;
   }
 }

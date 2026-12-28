@@ -40,8 +40,8 @@ export class Soldier {
 
   // ---- noticing ---------------------------------------------------------------------------------------------------------------
   /** kind: shot, snap (a bullet passing), body, shout, blast, alarm. level 0..1 how alarming; from: where it seems to come from */
-  hear(kind, level, from, by) {
-    if (!this.alive || this.hurt) return; this.wary = Math.min(1, this.wary + level); if (from) this.threat = { x: from.x, y: from.y, z: from.z, err: from.err || 0, t: this.g.time };
+  hear(kind, level, from, by, now) {
+    if (!this.alive || this.hurt) return; if (kind === 'snap' && !now) { this.g.later(rnd.range(0.12, 0.3), () => this.hear(kind, level, from, by, true)); return; } this.wary = Math.min(1, this.wary + level); if (from) this.threat = { x: from.x, y: from.y, z: from.z, err: from.err || 0, t: this.g.time };
     if (this.state === 'calm' || this.state === 'curious') { if (this.wary > 0.62) { const late = kind === 'snap' || kind === 'blast' ? rnd.range(0.15, 0.55) : rnd.range(0.5, 1.6); this.rouse ??= { t: late, by: by || null }; } else if (this.state === 'calm' && this.wary > 0.2) { this.state = 'curious'; this.curT = rnd.range(7, 14); this.stop(); this.prop(null); if (from) this.yawTo = Math.atan2(from.x - this.pos.x, from.z - this.pos.z); this.doing = null; this.stance = rnd.pick(['guard', 'binoculars', 'point_far', 'guard']); this.pose(this.stance); this.g.bark(this, 'huh'); } }
   }
   alert(by) { if (!this.alive || this.hurt) return; this.rouse = null; if (this.state === 'alert' || this.state === 'panic' || this.state === 'flee') return; const was = this.state; this.state = this.target ? 'flee' : this.brave < 0.3 && rnd.chance(0.5) ? 'panic' : 'alert'; this.prop(null); this.stop(); this.doing = null; this.stance = null; this.fight = null; this.g.raised(this, was, by); }
