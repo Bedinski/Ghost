@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { patch, U } from '../render/shared.js';
 import { groundArrays } from './surfaces.js';
-import { clamp, lerp } from '../core/util.js';
+import { clamp, lerp, smooth } from '../core/util.js';
+import { wear, read, blunt } from './erode.js';
 
-const N = 1024, FAR_N = 256;
+const N = 1024, FAR_N = 320, M_ = 512;
 
 export class Terrain {
   /** def: { size (metres across), height(x,z), far: size of the outer land, layers: [5 scan names], tiles: [5 metres], tint: [5 colours], paint(x,z,h,slope) -> [w0,w1,w2,w3] (rest: layer 4 on steep ground),
@@ -13,7 +14,8 @@ export class Terrain {
 
   async build(sunDir, say = () => {}) {
     const d = this.def, H = this.H = new Float32Array(N * N), c = this.cell, half = this.half, rest = () => new Promise((r) => setTimeout(r));
-    for (let j = 0; j < N; j++) { const z = j * c - half; for (let i = 0; i < N; i++) H[j * N + i] = d.height(i * c - half, z); if (j % 128 === 0) { say(j / N * 0.5); await rest(); } }
+    for (let j = 0; j < N; j++) { const z = j * c - half; for (let i = 0; i < N; i++) H[j * N + i] = d.height(i * c - half, z); if (j % 128 === 0) { say(j / N * 0.4); await rest(); } }
+    if (d.wild) await this.rain(rest);
     if (d.after) d.after(this);
     // normals, paint
     const nrm = new Uint8Array(N * N * 4), pnt = new Uint8Array(N * N * 4); this.paintData = pnt; const cliff = d.cliff ?? 0.72;
@@ -27,9 +29,25 @@ export class Terrain {
     const tex = (data, fmt, type, filt) => { const t = new THREE.DataTexture(data, N, N, fmt, type); t.minFilter = t.magFilter = filt; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     this.tH = tex(H, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter); this.tN = tex(nrm, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter); this.tP = tex(pnt, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
     this.shade(sunDir); say(0.85); await rest();
-    const [cA, cB, means] = await groundArrays(d.layers, d.res || 1024); this.arrays = [cA, cB]; this.means = means; this.makeMaterial(cA, cB); this.makePatches(); if (d.far) this.makeFar(); say(1);
+    const [cA, cB, means] = await groundArrays(d.layers, d.res || 1024); this.arrays = [cA, cB]; this.means = means; this.makeMaterial(cA, cB); this.makePatches(); if (d.far) { if (d.wild) await this.rainFar(rest); this.makeFar(); } say(1);
   }
 
+  /** Lets water shape the hills: valleys first on a coarse grid, then fine gullies. */
+  async rain(rest) {
+    const d = this.def, H = this.H, c = this.cell, half = this.half, w = [0, 0], slow = async () => { await rest(); }, S = new Float32Array(M_ * M_), D2 = this.worn = new Float32Array(N * N); for (let j = 0; j < M_; j++) for (let i = 0; i < M_; i++) S[j * M_ + i] = H[j * 2 * N + i * 2];
+    const S0 = S.slice(); blunt(S, M_, 4, 3.2); blunt(S, M_, 9, 9); const D = await wear(S, M_, c * 2, { drops: d.drops ?? 0.6, seed: 7, rest: slow }); for (let o = 0; o < D.length; o++) D[o] += S[o] - S0[o]; const k = 0.5 / (M_ - 1), W = new Float32Array(N * N), Up = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) { const z = j * c - half; for (let i = 0; i < N; i++) { const x = i * c - half, o = j * N + i; d.wild(x, z, w); const e = w[0] * smooth(0, 34, half - Math.max(Math.abs(x), Math.abs(z))); W[o] = e; Up[o] = w[1]; if (e > 0) { const q = Math.min(read(D, M_, i * k, j * k), w[1]) * e; H[o] += q; D2[o] = q; } } if (j % 128 === 0) await rest(); }
+    const F = await wear(H, N, c, { drops: 0.16, life: 40, rate: 0.35, seed: 8, rest: slow }); for (let o = 0; o < F.length; o++) if (W[o] > 0) { const q = Math.min(F[o], Up[o] * 0.1) * W[o]; H[o] += q; D2[o] += q; }
+  }
+  /** The mountains beyond, worn the same way. */
+  async rainFar(rest) {
+    const d = this.def, hf = d.farHeight || d.height, S = d.far, q = S / (M_ - 1), H = this.F = new Float32Array(M_ * M_), inner = this.half; for (let j = 0; j < M_; j++) { for (let i = 0; i < M_; i++) H[j * M_ + i] = hf(i * q - S / 2, j * q - S / 2); if (j % 64 === 0) await rest(); } const H0 = H.slice(); blunt(H, M_, 3, 14); blunt(H, M_, 7, 44);
+    const D = await wear(H, M_, q, { drops: d.farDrops ?? 0.8, seed: 9, rest: async () => { await rest(); } }), T = new Uint8Array(M_ * M_ * 4); this.FD = D; for (let o = 0; o < D.length; o++) { D[o] += H[o] - H0[o]; H[o] = H0[o]; } for (let j = 0; j < M_; j++) for (let i = 0; i < M_; i++) H[j * M_ + i] += D[j * M_ + i] * smooth(inner + 4, inner + 200, Math.max(Math.abs(i * q - S / 2), Math.abs(j * q - S / 2)));
+    for (let j = 0; j < M_; j++) for (let i = 0; i < M_; i++) { const a = (H[j * M_ + Math.max(0, i - 1)] - H[j * M_ + Math.min(M_ - 1, i + 1)]) / (2 * q), b = (H[Math.max(0, j - 1) * M_ + i] - H[Math.min(M_ - 1, j + 1) * M_ + i]) / (2 * q), l = 1 / Math.hypot(a, 1, b), o = (j * M_ + i) * 4; T[o] = a * l * 127 + 128; T[o + 1] = l * 255; T[o + 2] = b * l * 127 + 128; T[o + 3] = clamp(0.5 + D[j * M_ + i] / 60) * 255; }
+    const t = this.tF = new THREE.DataTexture(T, M_, M_, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  }
+  /** Ground beyond the near land. */
+  beyond(x, z) { const S = this.def.far; return this.F && Math.abs(x) < S / 2 && Math.abs(z) < S / 2 ? read(this.F, M_, x / S + 0.5, z / S + 0.5) : (this.def.farHeight || this.def.height)(x, z); }
   /** For each spot the height below which hills keep the sun away. */
   shade(sun) {
     const M = 512, q = this.size / M, out = new Uint16Array(M * M), hx = Math.hypot(sun.x, sun.z) || 1e-3, dx = sun.x / hx, dz = sun.z / hx, tan = sun.y / hx, toHalf = THREE.DataUtils.toHalfFloat;
@@ -39,7 +57,7 @@ export class Terrain {
   raw(x, z) { const i = clamp(Math.round((x + this.half) / this.cell), 0, N - 1), j = clamp(Math.round((z + this.half) / this.cell), 0, N - 1); return this.H[j * N + i]; }
   /** Height of the ground exactly as drawn. */
   height(x, z) {
-    let u = (x + this.half) / this.cell, v = (z + this.half) / this.cell; if (u < 0 || v < 0 || u >= N - 1 || v >= N - 1) return this.def.height(x, z);
+    let u = (x + this.half) / this.cell, v = (z + this.half) / this.cell; if (u < 0 || v < 0 || u >= N - 1 || v >= N - 1) return this.F ? this.beyond(x, z) : this.def.height(x, z);
     const i = u | 0, j = v | 0, o = j * N + i, H = this.H; u -= i; v -= j; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + N] * (1 - u) + H[o + N + 1] * u) * v;
   }
   normal(x, z, out) { const e = 0.8, a = this.height(x - e, z) - this.height(x + e, z), b = this.height(x, z - e) - this.height(x, z + e); return out.set(a, 2 * e, b).normalize(); }
@@ -77,6 +95,8 @@ export class Terrain {
         if ( bw.x > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.zy * t, 4.0 ), dX.zy * t, dY.zy * t ), e = textureGrad( tB, vec3( vLand.zy * t, 4.0 ), dX.zy * t, dY.zy * t ); a += q * bw.x; b += e * bw.x; vec2 m = e.xy * 2.0 - 1.0; add += vec3( 0.0, m.y, m.x ) * bw.x; }
         if ( bw.y > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.xz * t, 4.0 ), dX.xz * t, dY.xz * t ), e = textureGrad( tB, vec3( vLand.xz * t, 4.0 ), dX.xz * t, dY.xz * t ); a += q * bw.y; b += e * bw.y; vec2 m = e.xy * 2.0 - 1.0; add += vec3( m.x, 0.0, m.y ) * bw.y; }
         if ( bw.z > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.xy * t, 4.0 ), dX.xy * t, dY.xy * t ), e = textureGrad( tB, vec3( vLand.xy * t, 4.0 ), dX.xy * t, dY.xy * t ); a += q * bw.z; b += e * bw.z; vec2 m = e.xy * 2.0 - 1.0; add += vec3( m.x, m.y, 0.0 ) * bw.z; }
+        { float g = t * 0.171, big = 0.0; if ( bw.x > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.zy * g + 0.43, 4.0 ), dX.zy * g, dY.zy * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.x; if ( bw.y > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.xz * g + 0.43, 4.0 ), dX.xz * g, dY.xz * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.y; if ( bw.z > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.xy * g + 0.43, 4.0 ), dX.xy * g, dY.xy * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.z; // the same stone six times larger under it: no repeat to be seen on a whole face
+          big /= dot( uAvg[ 4 ], vec3( 0.3333 ) ); float run = vn( vec2( ( vLand.x + vLand.z ) * 0.22, vLand.y * 0.018 ) ); a.rgb *= mix( 1.0, clamp( big, 0.35, 2.0 ), 0.55 ) * ( 0.74 + 0.5 * run ); }
         A[ 4 ] = a; B[ 4 ] = b; cliffN = normalize( N + add * 0.9 * uBump ); top = max( top, w[ 4 ] + a.a * 0.55 ); }
       float nd = smoothstep( 46.0, 8.0, vFogDepth ) * uRock; vec3 fine = vec3( 1.0 ), fineN = vec3( 0.0 );
       if ( nd > 0.01 && w[ 3 ] + w[ 4 ] > 0.02 ) { // rock seen from close by: the same stone again, five times finer, so that it has grain and cracks at arm's length
@@ -120,16 +140,16 @@ export class Terrain {
 
   /** Mountains (or whatever lies beyond) as one coarse sheet with a hole where the near land is. */
   makeFar() {
-    const d = this.def, S = d.far, F = FAR_N, q = S / F, pos = [], nor = [], idx = [], P = [], hf = d.farHeight || d.height, inner = this.half; const at = (i) => { const t = (i / F) * 2 - 1; return Math.sign(t) * lerp(Math.abs(t), t * t, 0.55) * S / 2; };
+    const d = this.def, S = d.far, F = FAR_N, q = S / F, pos = [], nor = [], idx = [], P = [], hf = this.F ? (x, z) => this.beyond(x, z) : d.farHeight || d.height, inner = this.half; const at = (i) => { const t = (i / F) * 2 - 1; return Math.sign(t) * lerp(Math.abs(t), t * t, 0.55) * S / 2; };
     for (let j = 0; j <= F; j++) for (let i = 0; i <= F; i++) { const x = at(i), z = at(j), m = Math.max(Math.abs(x), Math.abs(z)); let h = hf(x, z); if (m < inner + q) h -= clamp((inner + q - m) / q) * 5; const e = 14, a = hf(x - e, z) - hf(x + e, z), b = hf(x, z - e) - hf(x, z + e), l = 1 / Math.hypot(a, 2 * e, b); pos.push(x, h, z); nor.push(a * l, 2 * e * l, b * l); P.push(...d.paint(x, z, h, 2 * e * l)); }
     for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) { const x0 = at(i), x1 = at(i + 1), z0 = at(j), z1 = at(j + 1); if (Math.max(Math.abs(x0), Math.abs(x1)) < inner - 2 && Math.max(Math.abs(z0), Math.abs(z1)) < inner - 2) continue; const a = j * (F + 1) + i; idx.push(a, a + F + 1, a + 1, a + 1, a + F + 1, a + F + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(P, 4)); g.setIndex(idx);
-    const { fHead, fMap } = this.shaderParts, m = patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
-      key: 'landFar', uniforms: { ...this.u }, vHead: 'attribute vec4 aP; varying vec4 vP; varying vec3 vLand; varying vec3 vGN;', vMain: 'vLand = position; vP = aP; vGN = normal;', fHead: fHead + '\nvarying vec4 vP; varying vec3 vGN;',
-      fMap: fMap.replace(/vec2 luv = [\s\S]*?vec4 P = texture2D\( tP, luv \);/, 'vec3 N = normalize( vGN ); vec4 P = vP;').replace(/1\.0 \/ uTile\[ l \]/g, '0.12 / uTile[ l ]').replace(/1\.0 \/ uTile\[ 4 \]/g, '0.10 / uTile[ 4 ]'),
+    const worn = !!this.F, { fHead, fMap } = this.shaderParts, m = patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
+      key: 'landFar' + worn, uniforms: { ...this.u, tFar: { value: this.tF || null }, uFarS: { value: S } }, vHead: 'attribute vec4 aP; varying vec4 vP; varying vec3 vLand; varying vec3 vGN;', vMain: 'vLand = position; vP = aP; vGN = normal;', fHead: fHead + '\nvarying vec4 vP; varying vec3 vGN; uniform sampler2D tFar; uniform float uFarS;',
+      fMap: fMap.replace(/vec2 luv = [\s\S]*?vec4 P = texture2D\( tP, luv \);/, worn ? `vec3 fn = texture2D( tFar, ( vLand.xz / uFarS + 0.5 ) * ${((M_ - 1) / M_).toFixed(6)} + ${(0.5 / M_).toFixed(6)} ).xyz; vec3 N = normalize( vec3( fn.x * 2.0 - 1.0, max( fn.y, 0.05 ), fn.z * 2.0 - 1.0 ) ); vec4 P = vP;` : 'vec3 N = normalize( vGN ); vec4 P = vP;').replace(/1\.0 \/ uTile\[ l \]/g, '0.12 / uTile[ l ]').replace(/1\.0 \/ uTile\[ 4 \]/g, '0.10 / uTile[ 4 ]'),
       fRough: 'roughnessFactor = clamp( gR, 0.2, 1.0 );', fNormal: 'normal = normalize( ( viewMatrix * vec4( gN, 0.0 ) ).xyz );',
     });
     this.farMesh = new THREE.Mesh(g, m); this.farMesh.receiveShadow = false; this.farMesh.frustumCulled = false; this.group.add(this.farMesh);
   }
-  dispose() { for (const t of [this.tH, this.tN, this.tP, this.tS, ...(this.arrays || [])]) t && t.dispose(); }
+  dispose() { for (const t of [this.tH, this.tN, this.tP, this.tS, this.tF, ...(this.arrays || [])]) t && t.dispose(); }
 }

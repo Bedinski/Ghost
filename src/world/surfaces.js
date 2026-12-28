@@ -53,7 +53,7 @@ const S = {
   concrete: ['brushed_concrete', 3, 'concrete'], precast: ['preconcrete_wall_001', 3, 'concrete'], plaster: ['painted_plaster_wall', 2.5, 'brick'], mudwall: ['plastered_stone_wall', 3, 'brick', { color: '#a98c64' }],
   parquet: ['weathered_brown_planks', 1.3, 'wood', { color: '#5d3d25', envMapIntensity: 0.12 }], ashlar: ['painted_plaster_wall', 2.5, 'brick', { color: '#aaa08e' }], lime: ['painted_plaster_wall', 3.1, 'brick', { color: '#c4b9a3' }], redplaster: ['red_plaster_weathered', 3, 'brick'], brick: ['red_brick', 2.2, 'brick'], brickrough: ['rough_plasterbrick_05', 2.6, 'brick'], stonewall: ['stone_wall', 2.5, 'rock'],
   rust: ['rusty_metal_sheet', 2, 'sheet'], greenmetal: ['green_metal_rust', 2, 'sheet'], planks: ['wood_planks_grey', 2, 'wood'], brownplanks: ['weathered_brown_planks', 2, 'wood'], roughwood: ['rough_wood', 1.6, 'wood'],
-  thatch: ['thatch_roof_angled', 2.4, 'leaves'], paving: ['precast_stone_paving', 3, 'concrete'], asphalt: ['asphalt_02', 4, 'asphalt'], road: ['worn_asphalt', 5, 'asphalt'], canvas: ['rough_linen', 1.2, 'canvas', { color: '#a08a62' }],
+  thatch: ['thatch_roof_angled', 2.4, 'leaves', { color: '#8d7146', normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.25 }], paving: ['precast_stone_paving', 3, 'concrete'], asphalt: ['asphalt_02', 4, 'asphalt'], road: ['worn_asphalt', 5, 'asphalt'], canvas: ['rough_linen', 1.2, 'canvas', { color: '#a08a62' }],
   canvasgreen: ['rough_linen', 1.2, 'canvas', { color: '#5e6146' }], rock: ['dark_rock', 5, 'rock'], gravel: ['gravel_floor_02', 2.5, 'dirt'], bark: ['japanese_zelkova_bark', 1.4, 'bark'],
 };
 const made = new Map();

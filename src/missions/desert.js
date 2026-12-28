@@ -1,7 +1,9 @@
 // Kharat Pass: a militia base in a dry mountain valley.
 import * as THREE from 'three';
 import { fbm, ridged, smooth, lerp, clamp, noise2 } from '../core/util.js';
-import { track } from '../world/land.js';
+import { track, wild } from '../world/land.js';
+import { Marks } from '../world/marks.js';
+import { tuft } from '../world/scatter.js';
 import { hesco, bags, row, tent, tower, container, house, shed, flag, clutter, net, PART } from '../world/build.js';
 
 const BASE = 20; // height of the base
@@ -34,7 +36,7 @@ export const desert = {
   look: { sky: 'qwantani_late_afternoon_puresky', turn: -2.0, sunColor: '#ffd9a6', sunPower: 4.6, ambient: 0.85, fog: { color: '#b9a88c', power: 0.75, sun: '#ffcf96', sunPower: 0.7, density: 0.00055, falloff: 0.011, base: 20, max: 0.94 }, exposure: 0.92, sat: 1.16, contrast: 1.1, lift: [0.004, 0.002, -0.002], gain: [1.02, 1.0, 0.97], heat: 1, bloom: 0.05 },
   air: { rho: 1.05, sound: 347, wind: [2.6, 0.6], gust: 1.1 }, sound: 'desert',
   terrain: {
-    size: 1240, far: 7000, height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2600, r) * (ridged(x * 0.0011, z * 0.0011, 5) * 520 - 40); },
+    size: 1240, far: 7000, wild: wild(nests, [0, 0], [140, 108], [[roadDist, 9, 40]], { wide: 90 }), height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2600, r) * (ridged(x * 0.0011, z * 0.0011, 5) * 520 - 40); },
     layers: ['sand_02', 'red_sand', 'gravel_floor_02', 'aerial_rocks_02', 'rock_face_03'], tiles: [3.2, 4, 2.6, 5, 11], tint: ['#c4a57c', '#b89368', '#ad946f', '#a98d6b', '#a98760'], matter: ['sand', 'sand', 'dirt', 'rock', 'rock'], mono: [0.3, 0.3, 0.5, 0.94, 0.5], cliff: 0.80, bump: 1.1,
     paint(x, z, h, ny) { const rd = roadDist(x, z), track = smooth(5, 2.5, rd + noise2(x * 0.3, z * 0.3) * 1.2), n = noise2(x * 0.03, z * 0.03) * 0.6 + noise2(x * 0.11, z * 0.11) * 0.4, stone = clamp(smooth(0.97, 0.88, ny) + smooth(0.15, 0.5, n) * 0.5), bed = smooth(12, 5, Math.abs(z - wadi(x))), yard = smooth(110, 80, Math.max(Math.abs(x), Math.abs(z) * 1.3)); let a = clamp(1 - stone), b = clamp(smooth(-0.1, -0.5, n) * 0.7), c = clamp(Math.max(track, bed * 0.8, yard * (0.45 + n))), d = stone; a *= 1 - b; a *= 1 - c; b *= 1 - c; d *= 1 - c; const s = a + b + c + d || 1; return [a / s, b / s, c / s, d / s]; },
   },
@@ -102,6 +104,13 @@ export const desert = {
     // village in ruins by the east road
     house(K, 150, g(150, 14), 14, 0.4, { w: 8, l: 6, h: 2.8, parapet: 0.3, beams: true, doors: [[0, 0.5]], windows: [[1, 0.5, 0, 0.9, 1, 1, false]] }); house(K, 166, g(166, 2), 2, -0.2, { w: 6, l: 7, h: 2.7, parapet: 0.5, doors: [[3, 0.5]], windows: [[0, 0.5, 0, 0.9, 1, 1, false]] }); house(K, -150, g(-150, 26), 26, 0.9, { w: 7, l: 6, h: 2.7, parapet: 0.4, beams: true, doors: [[0, 0.4]], windows: [[0, 0.8, 0, 0.8, 1, 0.9, false]] });
 
+    // what traffic and people have done to the ground
+    { const M = new Marks(T, { tone: [0.70, 0.67, 0.64], deep: 0.9 }), q = c.rng; M.ruts([[-70, 5], [-30, 6.4], [-9, 8], [12, 7], [46, 2], [68, -3], [68, -12], [48, -10], [24, -12], [0, -17.5], [-24, -17], [-54, -15], [-74, -7]], { loop: true, passes: 5, k: 0.8, spread: 1.1 }); M.ruts(road, { passes: 4, k: 0.75, spread: 0.7 }); M.ruts(lap, { loop: true, passes: 2, k: 0.6 }); M.ruts([[46, 2], [54, 12], [56, 27]], { passes: 3, k: 0.7 }); M.ruts([[-9, 8], [-10, 18], [-8, 27]], { passes: 2, k: 0.6 }); M.ruts([[24, -12], [16, -15], [14, -16.4]], { passes: 2, k: 0.6 }); M.ruts([[-30, 6], [-44, 20], [-46, 30]], { passes: 2, k: 0.5 });
+      M.feet([[12, -32], [8, -24], [4, -12], [-6, 4], [-16, 20], [-22, 34]], { lines: 4 }); M.feet([[12, -30], [22, -22], [34, -8], [48, 14], [54, 24]], { lines: 3 }); M.feet([[-22, 34], [4, 36], [30, 40], [40, 48]], { lines: 3 }); M.feet([[-78, 56], [-50, 58], [0, 58], [50, 58], [78, 56]], { lines: 2 }); M.feet([[-78, -56], [0, -58], [78, -56]], { lines: 2 }); M.feet([[-16, -38], [-30, -30], [-48, -28], [-60, -34]], { lines: 3 });
+      M.scorch(-54, 38, 11, 0.55); for (const [x, z, n] of [[56, 27, 7], [50, 24, 5], [14, -16.4, 3], [-8, 27, 3], [61, 18, 4], [70, 17, 3], [-54, 38, 4], [46, 4, 3], [37, -48, 3]]) M.oil(x, z, n, 2.2); for (let i = 0; i < 34; i++) M.worn(q.range(-78, 78), q.range(-56, 56), q.range(2, 7), q.range(0.25, 0.6)); c.root.add(M.finish());
+      const dry = [0.7, 0.5, 0.95].map((h, i) => S.kindOf(...tuft('grass_dry', h * 1.25, h * 0.9, { n: 3, sway: 0.7, tint: ['#d9c79c', '#c4b083', '#e2d3ac'][i] }), { min: 0.008, cast: false })); // blown together along the walls, and in patches outside
+      for (const [a, b, d, e] of [[-82, -60, 82, -60], [82, -60, 82, -16], [82, 3, 82, 60], [82, 60, -82, 60], [-82, 60, -82, 15], [-82, -4, -82, -60], [-86, -64.5, 86, -64.5], [86.5, -62, 86.5, -16], [86.5, 4, 86.5, 62], [86, 64.5, -86, 64.5], [-86.5, 62, -86.5, 16]]) { const L = Math.hypot(d - a, e - b); for (let i = 0; i < L * 2.2; i++) { const t = q.next(), x = a + (d - a) * t, z = b + (e - b) * t, n = noise2(x * 0.13, z * 0.13); if (n < q.range(-0.25, 0.35)) continue; const o = q.gauss() * 0.5, px = x + (e - b) / L * o, pz = z - (d - a) / L * o; S.add(q.pick(dry), px, g(px, pz) - 0.02, pz, q.next() * 6.28, q.range(0.45, 1), 0.15, q.next() * 6); } }
+      S.fill(dry, 60000, [-420, -330, 420, 400], (x, z, r) => { const base = Math.abs(x) < 88 && Math.abs(z) < 66; if (base || roadDist(x, z) < 3 || nests.some((n) => Math.hypot(x - n.x, z - n.z) < 3)) return null; const n = noise2(x * 0.035 + 9, z * 0.035) + noise2(x * 0.16, z * 0.16) * 0.55 + smooth(26, 8, Math.abs(z - wadi(x))) * 0.4; return n < r.range(0.28, 0.7) || T.normal(x, z, c.v).y < 0.8 ? null : { s: r.range(0.5, 1.15), tilt: 0.15, sink: 0.02 }; }, 41); }
     // the land's own things
     const inBase = (x, z) => Math.abs(x) < 90 && Math.abs(z) < 68, R = (x, z) => roadDist(x, z);
     const big = await Promise.all([S.kindFrom('namaqualand_cliff_01', 0, { solid: 'mesh', min: 0.006, opt: { tone: '#9d8566', detail: 9 } }), S.kindFrom('namaqualand_cliff_02', 0, { solid: 'mesh', min: 0.006, opt: { tone: '#9d8566', detail: 9 } })]), mid = await Promise.all([S.kindFrom('namaqualand_boulder_02', 0, { solid: 'mesh', min: 0.006, opt: { tone: '#9c8568', detail: 4 } }), S.kindFrom('namaqualand_boulder_03', 0, { solid: 'mesh', min: 0.006, opt: { tone: '#9c8568', detail: 4 } }), S.kindFrom('namaqualand_boulder_05', 0, { min: 0.008, opt: { tone: '#9c8568', detail: 4 } }), S.kindFrom('boulder_01', 0, { min: 0.008, opt: { tone: '#9c8568', detail: 3 } })]);

@@ -146,9 +146,9 @@ export const WEATHER = {
 export const std = (p, o = WEATHER) => patch(new THREE.MeshStandardMaterial(p), o);
 
 /** Leaves: cut out, lit through from behind, moved by the wind, and dissolving when they would fill the lens. */
-export function leafy(p, { sway = 1, high = 1, flutter = 1, through = 0.7, snow = 0 } = {}) {
-  const u = { uSway: { value: sway }, uHigh: { value: high }, uFlutter: { value: flutter }, uThrough: { value: through } };
-  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.75, metalness: 0, ...p });
+export function leafy(p, { sway = 1, high = 1, flutter = 1, through = 0.7, snow = 0, round = false, vary = 0 } = {}) { // round: painted cards that carry the normals of the whole crown; vary: how much one plant differs from the next in colour
+  const u = { uSway: { value: sway }, uHigh: { value: high }, uFlutter: { value: flutter }, uThrough: { value: through }, uVary: { value: vary } }, cut = (p.alphaTest ?? 0.45) > 0;
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: 0.45, roughness: round ? 0.92 : 0.75, metalness: 0, alphaToCoverage: cut, ...p });
   const vHead = /* glsl */`uniform float uSway; uniform float uHigh; uniform float uFlutter;
     vec3 windMove( vec3 p, vec3 base ) {
       float h = clamp( p.y / uHigh, 0.0, 1.5 ), g = uTime * 0.9 - dot( base.xz, uWind.xy ) * 0.06;
@@ -165,16 +165,21 @@ export function leafy(p, { sway = 1, high = 1, flutter = 1, through = 0.7, snow 
     #endif
     }`;
   patch(m, {
-    key: 'leafy' + (p.alphaMap ? 'A' : '') + snow, uniforms: { ...u, uSnowy: { value: snow } }, vHead, vMain,
-    fHead: 'uniform float uThrough; uniform vec4 uNearFade; uniform float uSnowy;',
-    fMap: /* glsl */`{ float nd = distance( vWPos, uNearFade.xyz ); if ( nd < uNearFade.w ) { float k = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( k > nd / uNearFade.w ) discard; } }`,
-    fNormal: /* glsl */`
+    key: 'leafy' + (p.alphaMap ? 'A' : '') + (round ? 'R' : '') + (cut ? 'C' : '') + snow, uniforms: { ...u, uSnowy: { value: snow } }, vHead: vHead + '\nattribute float aOcc; varying vec2 vLeaf;', vMain: vMain.replace('vec3 base = vec3( 0.0 );', 'vec3 base = vec3( 0.0 ); vLeaf.x = aOcc;').replace(/\}$/, 'vLeaf.y = fract( sin( dot( floor( base.xz * 3.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }'),
+    fHead: 'uniform float uThrough, uVary; uniform vec4 uNearFade; uniform float uSnowy; varying vec2 vLeaf;',
+    fMap: /* glsl */`diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.20, 0.25, 0.24 ), vLeaf.x ); diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.70, 0.84, 0.88 ), vec3( 1.32, 1.14, 0.70 ), vLeaf.y ) * ( 0.86 + 0.28 * fract( vLeaf.y * 7.31 ) ), uVary );
+    { float nd = distance( vWPos, uNearFade.xyz ); if ( nd < uNearFade.w ) { float k = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( k > nd / uNearFade.w ) discard; } }`,
+    fNormal: (round ? 'normal *= faceDirection;' : '') + /* glsl */`
       if ( uSnowy > 0.0 ) { vec3 nW = normalize( transformNormalByInverseViewMatrix( normal, viewMatrix ) ); float s = uSnowy * smoothstep( 0.1, 0.55, abs( nW.y ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.84, 0.9 ), s ); }`,
     fEnd: /* glsl */`
+      outgoingLight -= reflectedLight.directSpecular * ${round ? '0.88' : '0.55'} + reflectedLight.indirectSpecular * ${round ? '0.6' : '0.3'}; // a leaf seen edge-on is no mirror
       #if NUM_DIR_LIGHTS > 0
       { float back = max( 0.0, - dot( normal, directionalLights[ 0 ].direction ) ); float to = pow( max( 0.0, dot( normalize( - vViewPosition ) , directionalLights[ 0 ].direction ) ), 3.0 );
-        outgoingLight += diffuseColor.rgb * vec3( 1.05, 1.1, 0.55 ) * directionalLights[ 0 ].color * ( back * 0.16 + to * 0.22 ) * uThrough * sunSeen; }
+        outgoingLight += diffuseColor.rgb * vec3( 1.15, 1.1, 0.38 ) * directionalLights[ 0 ].color * ( back * 0.16 + to * ${round ? '0.09' : '0.22'} ) * uThrough * ( 1.0 - 0.8 * vLeaf.x ) * sunSeen; }
       #endif`,
+    edit: cut && p.map ? (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', /* glsl */`{ // edges as soft as the picture is sharp there; far away, where leaves and gaps melt into one, as thin as they are on average
+      vec2 tz = vec2( textureSize( map, 0 ) ), gx = dFdx( vMapUv ) * tz, gy = dFdy( vMapUv ) * tz; float lod = 0.5 * log2( max( 1e-6, max( dot( gx, gx ), dot( gy, gy ) ) ) ), a = diffuseColor.a;
+      float crisp = clamp( ( a - alphaTest ) / max( fwidth( a ), 1e-3 ) + 0.5, 0.0, 1.0 ); diffuseColor.a = mix( crisp, clamp( a * 1.45 - 0.08, 0.0, 1.0 ), smoothstep( 1.5, 4.0, lod ) ); if ( diffuseColor.a < 0.04 ) discard; }`); } : null,
   });
   // the shadow has to be cut out and blown about the same way
   const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: p.map || null, alphaMap: p.alphaMap || null, alphaTest: 0.4 });
