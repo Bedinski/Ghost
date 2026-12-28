@@ -16,6 +16,8 @@ const grain = (k, tone) => ({ ...WEATHER, key: 'grain', uniforms: { uTone: { val
 // average colours of the scans, so that a stone can be asked for in the colour of the land it lies on
 const AVG = { boulder_01: '#745e49', namaqualand_boulder_02: '#6d5238', namaqualand_boulder_03: '#745739', namaqualand_boulder_05: '#a88d69', namaqualand_cliff_01: '#655544', namaqualand_cliff_02: '#685646', namaqualand_rocks_01: '#a9856b', rock_face_01: '#72634a', rock_face_02: '#786845', rock_moss_set_01: '#4f3e25', rock_moss_set_02: '#544f3c' };
 const toned = (id, tone) => { const c = new THREE.Color(tone), a = new THREE.Color(AVG[id] || '#808080'); return c.setRGB(c.r / a.r, c.g / a.g, c.b / a.b, THREE.LinearSRGBColorSpace); };
+/** Model files count picture rows from the top, our pictures are loaded from the bottom: turns the coordinates over, once per geometry. */
+export const upright = (g) => { const a = g.attributes.uv; if (a && !a.turned) { for (let i = 0; i < a.count; i++) a.setY(i, 1 - a.getY(i)); a.turned = true; a.needsUpdate = true; } return g; };
 const libs = new Map();
 /** A scanned thing from public/models: { parts: [{ id, geos: [{ geometry, material, leaf }], min, max }] } */
 export function library(id, opt = {}) {
@@ -30,7 +32,7 @@ export function library(id, opt = {}) {
     }
     const names = Object.keys(mats), parts = await Promise.all(info.kinds.map(async (k) => {
       const g = await gltf.loadAsync(`${BASE}models/${id}/${k.file}`), geos = []; g.scene.updateMatrixWorld(true);
-      g.scene.traverse((o) => { if (!o.isMesh) return; const geometry = o.geometry; geometry.applyMatrix4(o.matrixWorld); const want = o.material.name, name = names.find((n) => n === want) || names.find((n) => n.endsWith('_' + want)) || names.find((n) => n.endsWith(want)) || names[0]; geometry.computeBoundingSphere(); geometry.computeBoundingBox(); geos.push({ geometry, material: mats[name], leaf: info.mats[name].leaf }); });
+      g.scene.traverse((o) => { if (!o.isMesh) return; const geometry = upright(o.geometry); geometry.applyMatrix4(o.matrixWorld); const want = o.material.name, name = names.find((n) => n === want) || names.find((n) => n.endsWith('_' + want)) || names.find((n) => n.endsWith(want)) || names[0]; geometry.computeBoundingSphere(); geometry.computeBoundingBox(); geos.push({ geometry, material: mats[name], leaf: info.mats[name].leaf }); });
       const box = new THREE.Box3(); geos.forEach((q) => box.union(q.geometry.boundingBox)); return { id: k.id, geos, box };
     }));
     return { id, parts };

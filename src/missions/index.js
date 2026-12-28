@@ -1,2 +1,3 @@
 import { desert } from './desert.js';
-export const missions = [desert];
+import { jungle } from './jungle.js';
+export const missions = [desert, jungle];
