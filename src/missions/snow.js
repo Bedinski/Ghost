@@ -25,7 +25,7 @@ export const snow = {
   air: { rho: 1.12, sound: 324, wind: [3.6, -1.4], gust: 1.2 }, sound: 'snow',
   terrain: {
     size: 1240, far: 7000, height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2400, r) * (ridged(x * 0.0012, z * 0.0012, 5) * 820 - 60); },
-    layers: ['sand_02', 'red_sand', 'gravel_road', 'rocky_terrain_02', 'rock_face_04'], tiles: [4.2, 5, 3, 4, 26], tint: ['#dfe6ee', '#d0dbe7', '#a9b0b6', '#8e98a2', '#6d747c'], matter: ['snow', 'snow', 'snow', 'rock', 'rock'], mono: [0.96, 0.96, 0.85, 0.8, 0.7], cliff: 0.7, bump: 0.8, sparkle: 0.9,
+    layers: ['sand_02', 'red_sand', 'gravel_road', 'rocky_terrain_02', 'rock_face_04'], tiles: [4.2, 5, 3, 4, 26], tint: ['#dfe6ee', '#d0dbe7', '#a9b0b6', '#8e98a2', '#6d747c'], matter: ['snow', 'snow', 'snow', 'rock', 'rock'], mono: [0.96, 0.96, 0.92, 1, 0.92], cliff: 0.7, bump: 0.8, sparkle: 0.9,
     paint(x, z, h, ny) { const rd = road(x, z), n = noise2(x * 0.03, z * 0.03) * 0.6 + noise2(x * 0.13, z * 0.13) * 0.4, yard = smooth(84, 56, Math.max(Math.abs(x), Math.abs(z) * 1.5)); let c = clamp(Math.max(smooth(3.6, 1.6, rd + n * 0.8) * 0.9, yard * smooth(0.0, 0.5, n + 0.12) * 0.85)), d = clamp(smooth(0.86, 0.72, ny + n * 0.06)) * (1 - c), b = clamp(0.4 + n * 1.4) * (1 - c) * (1 - d), a = Math.max(0, 1 - b - c - d), s = a + b + c + d || 1; return [a / s, b / s, c / s, d / s]; },
   },
   cast(c) {
