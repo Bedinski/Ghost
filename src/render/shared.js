@@ -1,0 +1,179 @@
+// What every material in the world has in common: the air between you and it, the sun with three shadow
+// volumes (around the player, the middle ground, and the place being watched), and hills that shade valleys.
+import * as THREE from 'three';
+
+export const U = {
+  uTime: { value: 0 },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.3).normalize() },
+  uSunCol: { value: new THREE.Color(1, 0.9, 0.75) },
+  uFogCol: { value: new THREE.Color(0.7, 0.75, 0.8) },
+  uFogSun: { value: new THREE.Color(1, 0.85, 0.6) },
+  uFog: { value: new THREE.Vector4(0.0006, 0.012, 0, 1) }, // density at base, falloff with height, base height, strongest it may get
+  uShade: { value: null }, // height below which the land shades you
+  uShadeBox: { value: new THREE.Vector4(0, 0, 1000, 1) }, // centre x z, size, softness in metres
+  uWind: { value: new THREE.Vector4(1, 0, 0.5, 0) }, // direction x z, strength, gust phase
+  uWet: { value: 0 }, // rain: darker and shinier
+  uSnow: { value: 0 }, // snow lying on what faces up
+  uNearFade: { value: new THREE.Vector4(0, 0, 0, 0) }, // camera position and radius in which plants dissolve
+};
+
+const C = THREE.ShaderChunk;
+
+C.fog_pars_vertex = /* glsl */`
+#ifdef USE_FOG
+  varying float vFogDepth;
+  varying vec3 vWPos;
+#endif`;
+C.fog_vertex = /* glsl */`
+#ifdef USE_FOG
+  vFogDepth = - mvPosition.z;
+  vec4 wpF = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    wpF = instanceMatrix * wpF;
+  #endif
+  vWPos = ( modelMatrix * wpF ).xyz;
+#endif`;
+C.fog_pars_fragment = /* glsl */`
+#ifdef USE_FOG
+  uniform vec3 fogColor;
+  uniform float fogDensity;
+  uniform float fogNear;
+  uniform float fogFar;
+  varying float vFogDepth;
+  varying vec3 vWPos;
+  uniform vec3 uSunDir;
+  uniform vec3 uFogCol;
+  uniform vec3 uFogSun;
+  uniform vec4 uFog;
+  uniform sampler2D uShade;
+  uniform vec4 uShadeBox;
+  uniform float uTime;
+  float airAmount( vec3 from, vec3 to ) {
+    vec3 d = to - from; float l = length( d );
+    float h0 = exp( - uFog.y * max( from.y - uFog.z, -40.0 ) ), dy = uFog.y * d.y;
+    float k = abs( dy ) < 1e-3 ? 1.0 : ( 1.0 - exp( - dy ) ) / dy;
+    return min( uFog.w, 1.0 - exp( - uFog.x * h0 * k * l ) );
+  }
+  vec3 airColour( vec3 dir ) {
+    float s = max( dot( dir, uSunDir ), 0.0 );
+    return uFogCol + uFogSun * ( pow( s, 6.0 ) * 0.45 + pow( s, 48.0 ) * 0.6 );
+  }
+  float landShade( vec3 p ) {
+    vec2 uv = ( p.xz - uShadeBox.xy ) / uShadeBox.z + 0.5;
+    if ( uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ) return 1.0;
+    float h = texture2D( uShade, uv ).r; return smoothstep( - uShadeBox.w, uShadeBox.w, p.y + 0.6 - h );
+  }
+#endif`;
+C.fog_fragment = /* glsl */`
+#ifdef USE_FOG
+  { vec3 d = vWPos - cameraPosition; float a = airAmount( cameraPosition, vWPos );
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, airColour( normalize( d ) ), a ); }
+#endif`;
+
+// One sun, three shadow maps: the first volume that holds the point answers. Lights 1 and 2 only carry a map.
+const begin = C.lights_fragment_begin, from = begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), to = begin.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
+C.lights_fragment_begin = begin.slice(0, from) + /* glsl */`
+#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  float sunSeen = 1.0;
+  #ifdef USE_FOG
+    sunSeen = landShade( vWPos );
+  #endif
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2
+  if ( receiveShadow ) {
+    vec3 cA = vDirectionalShadowCoord[ 0 ].xyz, cB = vDirectionalShadowCoord[ 1 ].xyz, cC = vDirectionalShadowCoord[ 2 ].xyz;
+    vec2 eA = abs( cA.xy - 0.5 ), eB = abs( cB.xy - 0.5 ), eC = abs( cC.xy - 0.5 );
+    float wA = 1.0 - smoothstep( 0.42, 0.49, max( eA.x, eA.y ) ), wB = 1.0 - smoothstep( 0.44, 0.495, max( eB.x, eB.y ) ), wC = 1.0 - smoothstep( 0.45, 0.495, max( eC.x, eC.y ) );
+    float s = 1.0;
+    #define SH( i ) getShadow( directionalShadowMap[ i ], directionalLightShadows[ i ].shadowMapSize, 1.0, directionalLightShadows[ i ].shadowBias, directionalLightShadows[ i ].shadowRadius, vDirectionalShadowCoord[ i ] )
+    if ( wC > 0.0 ) s = mix( s, SH( 2 ), wC );
+    if ( wB > 0.0 && wC < 1.0 ) s = mix( SH( 1 ), s, wC );
+    if ( wA > 0.0 ) s = mix( s, SH( 0 ), wA );
+    sunSeen = min( sunSeen, s );
+  }
+  #endif
+  directLight.color *= sunSeen;
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#endif
+` + begin.slice(to);
+
+let keys = 0;
+/** Gives a material the shared uniforms, plus optional GLSL of its own.
+ *  o: { key, uniforms, vHead, vMain (after begin_vertex), vNormal (after beginnormal_vertex), fHead, fMap (after map_fragment), fNormal (after normal_fragment_maps), fRough (after roughnessmap), fEmis, fEnd (before tonemapping), fStart } */
+export function patch(mat, o = {}) {
+  const key = o.key || (o.vHead || o.fHead || o.fMap || o.vMain ? `p${++keys}` : 'plain');
+  mat.fog = true; mat.userData.patch = o;
+  mat.onBeforeCompile = (s) => {
+    for (const k in U) s.uniforms[k] = U[k];
+    if (o.uniforms) Object.assign(s.uniforms, o.uniforms);
+    let v = s.vertexShader, f = s.fragmentShader;
+    if (o.vHead) v = v.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;\n' + o.vHead);
+    if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + o.vNormal);
+    if (o.vMain) v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + o.vMain);
+    if (o.vEnd) v = v.replace(/\}\s*$/, o.vEnd + '\n}');
+    // the fog functions must be known before the lights use them
+    f = f.replace('#include <fog_pars_fragment>', '').replace('#include <common>', '#include <common>\n#include <fog_pars_fragment>\nuniform float uWet; uniform float uSnow;\n' + (o.fHead || ''));
+    if (o.fStart) f = f.replace('#include <map_fragment>', o.fStart + '\n#include <map_fragment>');
+    if (o.fMap) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.fMap);
+    if (o.fRough) f = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + o.fRough);
+    if (o.fNormal) f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + o.fNormal);
+    if (o.fEmis) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + o.fEmis);
+    if (o.fEnd) f = f.replace('#include <opaque_fragment>', o.fEnd + '\n#include <opaque_fragment>');
+    if (o.fLast) f = f.replace('#include <tonemapping_fragment>', o.fLast + '\n#include <tonemapping_fragment>');
+    s.vertexShader = v; s.fragmentShader = f; if (o.edit) o.edit(s);
+  };
+  mat.customProgramCacheKey = () => key;
+  return mat;
+}
+
+/** Rain darkens and polishes; snow lies on what looks up. For plain props and buildings. */
+export const WEATHER = {
+  key: 'weather',
+  fRough: /* glsl */`
+    { vec3 nW = normalize( transformNormalByInverseViewMatrix( normalize( vNormal ), viewMatrix ) ); if ( ! gl_FrontFacing ) nW = - nW;
+      float up = smoothstep( 0.35, 0.8, nW.y );
+      if ( uWet > 0.0 ) { diffuseColor.rgb *= mix( 1.0, 0.62, uWet * ( 1.0 - metalnessFactor ) ); roughnessFactor = mix( roughnessFactor, roughnessFactor * mix( 0.55, 0.25, up ), uWet ); }
+      if ( uSnow > 0.0 ) { float n = fract( sin( dot( floor( vWPos.xz * 24.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); float s = uSnow * smoothstep( 0.45, 0.72, nW.y + ( n - 0.5 ) * 0.12 );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.82, 0.86, 0.92 ), s ); roughnessFactor = mix( roughnessFactor, 0.85, s ); metalnessFactor *= 1.0 - s; } }`,
+};
+
+export const std = (p, o = WEATHER) => patch(new THREE.MeshStandardMaterial(p), o);
+
+/** Leaves: cut out, lit through from behind, moved by the wind, and dissolving when they would fill the lens. */
+export function leafy(p, { sway = 1, high = 1, flutter = 1, through = 0.7, snow = 0 } = {}) {
+  const u = { uSway: { value: sway }, uHigh: { value: high }, uFlutter: { value: flutter }, uThrough: { value: through } };
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.75, metalness: 0, ...p });
+  const vHead = /* glsl */`uniform float uSway; uniform float uHigh; uniform float uFlutter;
+    vec3 windMove( vec3 p, vec3 base ) {
+      float h = clamp( p.y / uHigh, 0.0, 1.5 ), g = uTime * 0.9 - dot( base.xz, uWind.xy ) * 0.06;
+      float gust = 0.55 + 0.45 * sin( g ) + 0.25 * sin( g * 2.7 + 1.3 );
+      vec3 o = vec3( uWind.x, -0.15 * h, uWind.y ) * h * h * uSway * uWind.z * gust * 0.055 * uHigh;
+      float f = sin( uTime * 7.0 + p.x * 9.0 + p.z * 7.0 + base.x ) * cos( uTime * 5.3 + p.y * 8.0 + base.z );
+      return o + vec3( f, f * 0.6, -f ) * 0.012 * uFlutter * uWind.z * min( 1.0, h * 2.0 );
+    }`;
+  const vMain = /* glsl */`{ vec3 base = vec3( 0.0 );
+    #ifdef USE_INSTANCING
+      base = instanceMatrix[ 3 ].xyz; vec3 mv = windMove( transformed, base ); transformed += transpose( mat3( instanceMatrix ) ) * mv / max( 1e-4, dot( instanceMatrix[ 0 ].xyz, instanceMatrix[ 0 ].xyz ) );
+    #else
+      transformed += windMove( transformed, base );
+    #endif
+    }`;
+  patch(m, {
+    key: 'leafy' + (p.alphaMap ? 'A' : '') + snow, uniforms: { ...u, uSnowy: { value: snow } }, vHead, vMain,
+    fHead: 'uniform float uThrough; uniform vec4 uNearFade; uniform float uSnowy;',
+    fMap: /* glsl */`{ float nd = distance( vWPos, uNearFade.xyz ); if ( nd < uNearFade.w ) { float k = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( k > nd / uNearFade.w ) discard; } }`,
+    fNormal: /* glsl */`
+      if ( uSnowy > 0.0 ) { vec3 nW = normalize( transformNormalByInverseViewMatrix( normal, viewMatrix ) ); float s = uSnowy * smoothstep( 0.1, 0.55, abs( nW.y ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.84, 0.9 ), s ); }`,
+    fEnd: /* glsl */`
+      #if NUM_DIR_LIGHTS > 0
+      { float back = max( 0.0, - dot( normal, directionalLights[ 0 ].direction ) ); float to = pow( max( 0.0, dot( normalize( - vViewPosition ) , directionalLights[ 0 ].direction ) ), 3.0 );
+        outgoingLight += diffuseColor.rgb * vec3( 1.05, 1.1, 0.55 ) * directionalLights[ 0 ].color * ( back * 0.16 + to * 0.22 ) * uThrough * sunSeen; }
+      #endif`,
+  });
+  // the shadow has to be cut out and blown about the same way
+  const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: p.map || null, alphaMap: p.alphaMap || null, alphaTest: 0.4 });
+  d.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.uniforms.uWind = U.uWind; Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;\n' + vHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vMain); };
+  d.customProgramCacheKey = () => 'leafyDepth';
+  m.userData.depth = d;
+  return m;
+}
