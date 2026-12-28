@@ -17,7 +17,7 @@ export const nests = [
 ];
 const loop = [[92, -28], [40, -28.4], [5, -28.4, 15], [-40, -28.4], [-92, -28], [-99, -46], [-99, -92], [-90, -99], [90, -99], [99, -90], [99, -46]];
 export const urban = {
-  id: 'urban', name: 'Rain Quarter', place: 'Port Veyra', nests, clothes: 'sniper_urban', seed: 57, tone: '#8fb4d9', center: C, bounds: 300, zero: 200, dusty: null, wet: 0.95, fall: ['rain', 1], area: [-90, -70, 90, 92], cell: 0.7, siren: { x: 0, y: 12, z: -50 },
+  id: 'urban', name: 'Rain Quarter', place: 'Port Veyra', nests, clothes: 'sniper_urban', seed: 57, tone: '#8fb4d9', center: C, bounds: 300, zero: 200, dusty: null, wet: 0.95, fall: ['rain', 1], area: [-90, -70, 90, 92], cell: 0.7, siren: { x: 0, y: 12, z: -50 }, probe: { at: [26, 2.4, 30], lo: [-104, -1, -41], hi: [104, 90, 104], near: 13 },
   brief: 'Stolen warheads go to the highest bidder tonight, in the old customs house on the square. The district has been cleared and only their own people are inside. End the auction.',
   extra: ['Cassian Roe shot through the car', (g) => g.targets.some((s) => /Roe/.test(s.target.name) && !s.alive && s.driver && s.lastHit?.through > 0), 500],
   targets: [{ who: 'hvt_oligarch', name: 'Viktor Sable', note: 'The host. Upstairs behind armoured glass, but likes to smoke on the balcony.' }, { who: 'urban_suit', name: 'Corin Vash', note: 'The broker. Dressed like the bodyguards. The only one in a suit without a weapon, and never off the phone.' }, { who: 'hvt_dealer', name: 'Cassian Roe', note: 'The bidder. Will not leave the armoured car that circles the block and stops at the door.' }],

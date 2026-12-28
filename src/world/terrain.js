@@ -1,5 +1,6 @@
 // The land: one height field, drawn as nested patches that sharpen with zoom as well as nearness, painted from five scans.
 import * as THREE from 'three';
+import { mirror } from '../render/probe.js';
 import { patch, U } from '../render/shared.js';
 import { groundArrays } from './surfaces.js';
 import { clamp, lerp, smooth } from '../core/util.js';
@@ -112,7 +113,7 @@ export class Terrain {
       if ( uWet > 0.0 ) { float hole = smoothstep( 0.60, 0.84, vn( vLand.xz * 0.13 ) * 0.60 + vn( vLand.xz * 0.43 ) * 0.30 + ( 1.0 - gR ) * 0.16 + uRoad ) * step( 0.97, N.y ); diffuseColor.rgb *= mix( 0.55, 0.32, hole ); gR = mix( gR * 0.62, 0.07, smoothstep( 0.0, 0.9, hole ) ); gO *= 1.0 - 0.72 * hole; gN = normalize( mix( gN, vec3( 0.0, 1.0, 0.0 ), hole ) );
         if ( hole > 0.2 ) { vec2 q = vLand.xz * 5.0; vec2 c = floor( q ); float t0 = h1( c ), ph = fract( uTime * 1.4 + t0 ); vec2 e = fract( q ) - 0.5 - ( vec2( h1( c + 3.0 ), h1( c + 7.0 ) ) - 0.5 ) * 0.4; float r = length( e ); gN.xz += normalize( e + 1e-4 ) * sin( ( r - ph * 0.5 ) * 60.0 ) * exp( - pow( ( r - ph * 0.5 ) * 14.0, 2.0 ) ) * ( 1.0 - ph ) * 0.35 * uWet; gN = normalize( gN ); } } }`;
     const mat = this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
-      key: 'land', uniforms: u, vHead, vMain, vNormal: 'objectNormal = vec3( 0.0, 1.0, 0.0 );', fHead, fMap, fRough: 'roughnessFactor = clamp( mix( gR, 0.62 + gR * 0.4, smoothstep( 0.10, 0.42, gR ) ), 0.03, 1.0 );', fNormal: 'normal = normalize( ( viewMatrix * vec4( gN, 0.0 ) ).xyz );',
+      key: 'land', uniforms: u, vHead, vMain, vNormal: 'objectNormal = vec3( 0.0, 1.0, 0.0 );', fHead, fMap, edit: (s) => mirror(s, 'gN'), fRough: 'roughnessFactor = clamp( mix( mix( gR, 0.62 + gR * 0.4, smoothstep( 0.10, 0.42, gR ) ), clamp( gR * 0.95 - 0.06, 0.05, 0.5 ), uProbeAt.w ), 0.03, 1.0 );', fNormal: 'normal = normalize( ( viewMatrix * vec4( gN, 0.0 ) ).xyz );',
       fEnd: 'reflectedLight.indirectDiffuse *= gO; outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular * gO;',
     });
     this.shaderParts = { vHead, vMain, fHead, fMap }; return mat;

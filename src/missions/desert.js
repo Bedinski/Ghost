@@ -4,7 +4,7 @@ import { fbm, ridged, smooth, lerp, clamp, noise2 } from '../core/util.js';
 import { track, wild } from '../world/land.js';
 import { Marks } from '../world/marks.js';
 import { tuft } from '../world/scatter.js';
-import { hesco, bags, row, tent, tower, container, house, shed, flag, clutter, net, PART } from '../world/build.js';
+import { hesco, bags, row, tent, tower, container, house, shed, flag, clutter, net, tank, PART } from '../world/build.js';
 
 const BASE = 20; // height of the base
 export const nests = [
@@ -85,7 +85,7 @@ export const desert = {
     // motor pool
     shed(K, 56, g(56, 34), 34, 0, 9, 26, 3.6, 'rust', 'steel'); container(K, 44, g(44, 52), 52, 0.05, 'greenmetal', { open: true }); container(K, 52, g(52, 52.5), 52.5, 0, 'rust'); container(K, 44.4, g(44, 52) + 2.6, 52, 0.1, 'rust');
     // fuel
-    for (const [x, z] of [[72, 22], [72, 28.5], [72, 35]]) { K.tube('paintwhite', x, g(x, z) + 1.6, z, 1.25, 5, { roll: Math.PI / 2, yaw: 0, matter: 'sheet', thick: 5, seg: 22 }); K.box('concrete', x - 1.2, g(x, z) - 0.2, z, 0.4, 0.9, 2.2); K.box('concrete', x - 3.8, g(x, z) - 0.2, z, 0.4, 0.9, 2.2); c.tanks.push({ x: x - 2.5, y: g(x, z) + 1.6, z, r: 1.25, l: 5 }); }
+    for (const [x, z] of [[72, 22], [72, 28.5], [72, 35]]) { const ty = tank(K, x - 2.5, g(x, z), z, 0, 1.25, 5, 'paintwhite'); c.tanks.push({ x: x - 2.5, y: ty, z, r: 1.25, l: 5 }); }
     await bags(K, g, 66.5, 18, 66.5, 39, 6); await bags(K, g, 66.5, 39, 77, 39, 6);
     // ammunition under nets
     container(K, -22, g(-22, 46), 46, 0.02, 'greenmetal', { open: true }); container(K, -31, g(-31, 46), 46, 0, 'greenmetal'); await K.put(net(16, 11, 0.5, ['#8a7748', '#a48f61', '#6d5f3c', '#b7a270']), [[-24, g(-24, 45) + 4.1, 45, 0]]); for (const [x, z] of [[-31.5, 40], [-24, 40], [-16.5, 40], [-31.5, 50], [-16.5, 50]]) K.tube('roughwood', x, g(x, z), z, 0.05, 3.95, { seg: 6 });

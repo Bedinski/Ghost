@@ -4,7 +4,7 @@ import { surface, glassMaterial, texture, MATTER } from './surfaces.js';
 import { patch, WEATHER, std, leafy, U } from '../render/shared.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { Rng } from '../core/util.js';
+import { Rng, clamp } from '../core/util.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const gltf = new GLTFLoader(); gltf.setMeshoptDecoder(MeshoptDecoder);
@@ -69,6 +69,13 @@ export class Kit {
     return null;
   }
   /** Upright round thing. */
+  /** A curved sheet: f(u, v) -> [x, y, z] for u, v in 0..1, seen from both sides. Only drawn; what stops bullets is put up with hit(). */
+  sheet(mat, f, nu, nv, su = 1, sv = 1) {
+    const s = surface(mat); if (!this.batch.has(mat)) this.batch.set(mat, { pos: [], nor: [], uv: [], idx: [] }); const b = this.batch.get(mat), P = [], t = 1 / s.tile, at = (i, j) => P[clamp(j, 0, nv) * (nu + 1) + clamp(i, 0, nu)]; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(new THREE.Vector3(...f(i / nu, j / nv)).applyMatrix4(this.top));
+    for (const e of [1, -1]) { const o = b.pos.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = at(i, j); v0.subVectors(at(i + 1, j), at(i - 1, j)); v1.subVectors(at(i, j + 1), at(i, j - 1)); v0.cross(v1).normalize().multiplyScalar(e); b.pos.push(p.x + v0.x * 0.004, p.y + v0.y * 0.004, p.z + v0.z * 0.004); b.nor.push(v0.x, v0.y, v0.z); b.uv.push(i / nu * su * t, j / nv * sv * t); if (i < nu && j < nv) { const q = o + j * (nu + 1) + i; if (e > 0) b.idx.push(q, q + 1, q + nu + 1, q + nu + 1, q + 1, q + nu + 2); else b.idx.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2); } } }
+  }
+  /** A box that is only felt, not seen. */
+  hit(x, y, z, sx, sy, sz, matter, o = {}) { const M = new THREE.Matrix4().multiplyMatrices(this.top, m0.compose(v0.set(x, y + sy / 2, z), q0.setFromEuler(e0.set(o.pitch || 0, o.yaw || 0, o.roll || 0, 'YXZ')), v1.set(1, 1, 1))); return this.world.addBox(M, sx / 2, sy / 2, sz / 2, matter, { thick: o.thick, nav: o.nav, see: o.see }); }
   tube(mat, x, y, z, r, h, o = {}) {
     const s = surface(mat); if (!this.batch.has(mat)) this.batch.set(mat, { pos: [], nor: [], uv: [], idx: [] }); const b = this.batch.get(mat), n = o.seg || 14, t = 1 / s.tile, M = new THREE.Matrix4().multiplyMatrices(this.top, m0.compose(v0.set(x, y, z), q0.setFromEuler(e0.set(o.pitch || 0, o.yaw || 0, o.roll || 0, 'YXZ')), v1.set(1, 1, 1))), i0 = b.pos.length / 3, r1 = o.top ?? r;
     for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, c = Math.cos(a), d = Math.sin(a); for (const [q, yy] of [[r, 0], [r1, h]]) { v0.set(c * q, yy, d * q).applyMatrix4(M); b.pos.push(v0.x, v0.y, v0.z); v1.set(c, (r - r1) / h, d).normalize().transformDirection(M); b.nor.push(v1.x, v1.y, v1.z); b.uv.push(k / n * Math.max(1, Math.round(6.28 * r * t)), yy * t); } if (k < n) { const j = i0 + k * 2; b.idx.push(j, j + 1, j + 2, j + 2, j + 1, j + 3); } }

@@ -13,6 +13,7 @@ export const U = {
   uShadeBox: { value: new THREE.Vector4(0, 0, 1000, 1) }, // centre x z, size, softness in metres
   uWind: { value: new THREE.Vector4(1, 0, 0.5, 0) }, // direction x z, strength, gust phase
   uWet: { value: 0 }, // rain: darker and shinier
+  uProbe: { value: new THREE.CubeTexture() }, uProbeAt: { value: new THREE.Vector4() }, uProbeLo: { value: new THREE.Vector3() }, uProbeHi: { value: new THREE.Vector3() }, // what wet ground mirrors, see probe.js
   uSnow: { value: 0 }, // snow lying on what faces up
   uHot: { value: 0 }, // thermal sight: everything shows how warm it is instead of its colour
   uNearFade: { value: new THREE.Vector4(0, 0, 0, 0) }, // camera position and radius in which plants dissolve
@@ -139,7 +140,7 @@ export const WEATHER = {
     { vec3 nW = normalize( transformNormalByInverseViewMatrix( normalize( vNormal ), viewMatrix ) ); if ( ! gl_FrontFacing ) nW = - nW;
       float up = smoothstep( 0.35, 0.8, nW.y );
       if ( uWet > 0.0 ) { diffuseColor.rgb *= mix( 1.0, 0.62, uWet * ( 1.0 - metalnessFactor ) ); roughnessFactor = mix( roughnessFactor, roughnessFactor * mix( 0.55, 0.25, up ), uWet ); }
-      if ( uSnow > 0.0 ) { float n = fract( sin( dot( floor( vWPos.xz * 24.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); float s = uSnow * smoothstep( 0.45, 0.72, nW.y + ( n - 0.5 ) * 0.12 );
+      if ( uSnow > 0.0 ) { vec2 sp = vWPos.xz * 7.0, si = floor( sp ), sf = fract( sp ); sf = sf * sf * ( 3.0 - 2.0 * sf ); vec4 sh = fract( sin( vec4( dot( si, vec2( 12.9898, 78.233 ) ), dot( si + vec2( 1.0, 0.0 ), vec2( 12.9898, 78.233 ) ), dot( si + vec2( 0.0, 1.0 ), vec2( 12.9898, 78.233 ) ), dot( si + 1.0, vec2( 12.9898, 78.233 ) ) ) ) * 43758.5453 ); float n = mix( mix( sh.x, sh.y, sf.x ), mix( sh.z, sh.w, sf.x ), sf.y ); float s = uSnow * smoothstep( 0.45, 0.72, nW.y + ( n - 0.5 ) * 0.12 );
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.82, 0.86, 0.92 ), s ); roughnessFactor = mix( roughnessFactor, 0.85, s ); metalnessFactor *= 1.0 - s; } }`,
 };
 
