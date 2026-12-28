@@ -58,7 +58,7 @@ void main() {
   float dist = depthAt( uv );
   if ( uHeat > 0.0 ) { float far = smoothstep( 40.0, 400.0, dist ); vec2 h = vec2( n2( uv * vec2( 60.0, 22.0 ) * uHeatP.x + vec2( 0.0, - uTime * 1.6 ) ), n2( uv * vec2( 48.0, 30.0 ) * uHeatP.x + vec2( 7.0, - uTime * 2.1 ) ) ) - 0.5; uv += h * uHeat * far * 0.0035 * uHeatP.y; }
   vec2 px = 1.0 / uRes; vec3 col;
-  float ca = ( uScope.x > 0.0 ? 0.0028 * pow( min( sr, 1.0 ), 5.0 ) : 0.0006 * r * r ) + uSlow * 0.0025 * r * r;
+  float ca = ( uScope.x > 0.0 ? 0.0028 * pow( min( sr, 1.0 ), 5.0 ) : 0.00012 * r * r ) + uSlow * 0.0025 * r * r;
   vec2 dir = normalize( c + 1e-5 ) * ca;
   col = vec3( texture2D( tCol, uv + dir ).r, texture2D( tCol, uv ).g, texture2D( tCol, uv - dir ).b );
   if ( uBlur > 0.0 ) { vec3 s = col; float a0 = hash( gl_FragCoord.xy ) * 6.28; for ( int i = 0; i < 16; i ++ ) { float a = a0 + float( i ) * 2.4, l = sqrt( float( i ) / 16.0 ) * uBlur; s += texture2D( tCol, uv + vec2( cos( a ) * uRes.y / uRes.x, sin( a ) ) * l ).rgb; } col = s / 17.0; }
