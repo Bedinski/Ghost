@@ -25,7 +25,7 @@ export class Hud {
   xray(label, o) {
     const { x, xt, xl } = this.$; if (label === null && !o) { x.hidden = true; xl.replaceChildren(); return; } x.hidden = false; if (label === null) { xl.replaceChildren(); xt.textContent = `${Math.round(o.d)} m · ${Math.round(o.v)} m/s`; return; } const l = document.createElement('li'); l.textContent = label; if (o.critical) l.className = 'crit'; if (o.bone) l.classList.add('bone'); xl.append(l);
   }
-  key(a) { const m = this.g.input.mode; if (m === 'pad') return { use: 'A', aim: 'LT', fire: 'RT', breath: 'L3', tag: 'Y', solve: 'LB', gadget: 'RB', prone: 'R3', map: 'View' }[a] || a; return keyLabel(keysFor(a)[0]); }
+  key(a) { const m = this.g.input.mode; if (m === 'pad') return { use: 'A', aim: 'LT', fire: 'RT', breath: 'L3', tag: 'Y', solve: 'LB', gadget: 'RB', prone: 'R3', map: 'View', sprint: 'L3', crouch: 'B', reload: 'X' }[a] || a; return keyLabel(keysFor(a)[0]); }
 
   // ---- every frame -------------------------------------------------------------------------------------------------------------------
   size() { const dpr = Math.min(3, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.W = W; this.H = H; this.dpr = dpr; this.el.classList.toggle('tight', (W - 0.94 * H) / 2 < 17 * parseFloat(getComputedStyle(document.documentElement).fontSize) * dpr); this.u = parseFloat(getComputedStyle(document.documentElement).fontSize) * dpr / 16; }
@@ -76,8 +76,8 @@ export class Hud {
   }
   /** Help appears when it is needed, once, and goes. */
   teach(g, P, scoped, real) {
-    if (settings.help === 'real' || g.input.mode === 'touch') return; this.tipT -= real; if (this.tipT > 0 || this.sayT > 0) return; const K = (a) => this.key(a), give = (id, t) => { if (this.tips.has(id) || Hud.known.has(id)) return false; this.tips.add(id); Hud.known.add(id); this.say(t); this.tipT = 7; return true; };
-    if (!scoped) { if (!P.nest && g.time > 2 && give('go', `Get to a firing position. ${K('sprint')} runs.`)) return; if (P.nest && P.stance === 'prone' && give('aim', `${K('aim')} brings up the scope.`)) return; } else { if (give('zoom', g.input.mode === 'pad' ? 'Up and down change the magnification.' : 'The wheel changes the magnification.')) return; if (g.time > 10 && give('breath', `Hold ${K('breath')} to steady your breath.`)) return; if (give('tag', `${K('tag')} measures the range and marks whoever you aim at.`)) return; if (P.range && give('dope', `The orange diamond shows where the bullet lands. ${K('solve')} sets the zero to that range.`)) return; }
+    if (settings.help === 'real' || g.input.mode === 'touch') return; this.tipT -= real; const K = (a) => this.key(a), give = (id, t) => { if (this.tips.has(id) || Hud.known.has(id)) return false; this.tips.add(id); Hud.known.add(id); this.say(t); this.tipT = 7; this.tipIs = id; return true; }; if (this.tipIs === 'aim' && scoped) { this.tipIs = null; this.sayT = 0; } // done, so gone
+    if (this.tipT > 0 || this.sayT > 0) return; if (!scoped) { if (!P.nest && g.time > 2 && give('go', `Get to a firing position. ${K('sprint')} runs.`)) return; if (P.nest && P.stance === 'prone' && give('aim', `${K('aim')} brings up the scope.`)) return; } else { if (give('zoom', g.input.mode === 'pad' ? 'Up and down change the magnification.' : 'The wheel changes the magnification.')) return; if (g.time > 10 && give('breath', `Hold ${K('breath')} to steady your breath.`)) return; if (give('tag', `${K('tag')} measures the range and marks whoever you aim at.`)) return; if (P.range && give('dope', `The orange diamond shows where the bullet lands. ${K('solve')} sets the zero to that range.`)) return; }
   }
 }
 Hud.known = new Set(); void damp; void THREE;

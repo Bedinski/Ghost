@@ -6,7 +6,7 @@ export const DEFAULT_KEYS = {
 };
 export const KEY_NAMES = { forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right', sprint: 'Run', breath: 'Hold breath (scoped)', crouch: 'Crouch', prone: 'Lie down', fire: 'Fire', aim: 'Scope', reload: 'Reload', use: 'Use', tag: 'Mark and range', gadget: 'Use equipment', nextGadget: 'Next equipment', ammo: 'Change ammunition', vision: 'Thermal sight', zeroUp: 'Zero further', zeroDown: 'Zero nearer', solve: 'Set zero to range', map: 'Map', can: 'Suppressor on or off', pause: 'Pause' };
 const touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
-const base = { sens: 1, scopeSens: 1, invert: false, aimToggle: !touch ? false : true, smooth: 0, quality: 'auto', res: 'auto', fov: 62, volume: 0.8, gore: 'full', slowmo: 'all', help: 'normal', bob: 1, uiScale: 1, touchSens: 1, touchFire: 'release', gyro: false, haptics: true, leftHanded: false, keys: {} };
+const base = { sens: 1, scopeSens: 1, invert: false, aimToggle: !touch ? false : true, smooth: 0, quality: 'auto', res: 'auto', fov: 62, volume: 0.8, gore: 'full', slowmo: 'all', help: 'normal', bob: 1, uiScale: 1, touchSens: 1, touchFire: 'release', gyro: false, assist: true, haptics: true, leftHanded: false, keys: {} };
 export const settings = { ...base }; try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* private window */ }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window */ } for (const f of watchers) f(settings); }
 const watchers = new Set(); export const onSettings = (f) => { watchers.add(f); f(settings); };

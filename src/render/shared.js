@@ -73,7 +73,7 @@ C.fog_fragment = /* glsl */`
 #ifdef USE_FOG
   { vec3 d = vWPos - cameraPosition; float a = airAmount( cameraPosition, vWPos );
     gl_FragColor.rgb = mix( gl_FragColor.rgb, airColour( normalize( d ) ), a );
-    if ( uHot > 0.5 ) gl_FragColor.rgb = vec3( HEAT * exp( - length( d ) * 0.00035 ) + min( 0.13, dot( gl_FragColor.rgb, vec3( 0.05 ) ) ) ); }
+    if ( uHot > 0.0 ) gl_FragColor.rgb = vec3( max( HEAT * exp( - length( d ) * 0.00035 ), 0.045 + 0.2 * ( 1.0 - exp( - 1.5 * uHot * dot( gl_FragColor.rgb, vec3( 0.333 ) ) ) ) ) ); }
 #endif`;
 
 // One sun, three shadow maps: the first volume that holds the point answers. Lights 1 and 2 only carry a map.

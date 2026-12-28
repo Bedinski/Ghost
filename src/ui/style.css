@@ -1,6 +1,7 @@
 :root { --bone: #ece6d6; --dim: rgba(236, 230, 214, .66); --faint: rgba(236, 230, 214, .22); --hot: #ff5b2e; --gold: #e9b44c; --cool: #8fc7c2; --ground: #12140f; --m: #c9a26a; --ui: 1; --text: "Barlow Condensed", "Arial Narrow", sans-serif; --num: "IBM Plex Mono", ui-monospace, monospace; }
-html { font-size: calc(clamp(13px, min(1.48vh, .9vw), 40px) * var(--ui)); }
-html, body { margin: 0; height: 100%; background: #0b0d0c; color: var(--bone); overflow: hidden; overscroll-behavior: none; font: 500 1.125rem/1.35 var(--text); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+html { font-size: calc(clamp(18px, min(1.667vh, .9375vw), 90px) * var(--ui)); }
+html, body { margin: 0; height: 100%; background: #0b0d0c; color: var(--bone); overflow: hidden; overscroll-behavior: none; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+body { font: 500 1.125rem/1.35 var(--text); } /* never on html: it would undo the size that follows the screen */
 * { box-sizing: border-box; }
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -74,7 +75,7 @@ input[type="checkbox"] { width: 1.35rem; height: 1.35rem; accent-color: var(--m)
 .b-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
 .chip { border: 1px solid var(--faint); padding: .35rem .85rem; min-height: 2.75rem; }
 .b-note { min-height: 4.2em; }
-.b-foot { display: flex; justify-content: flex-end; position: sticky; bottom: 0; }
+.b-foot { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; position: sticky; bottom: 0; }
 
 .load { align-self: end; max-width: 40rem; display: grid; gap: .9rem; justify-items: start; }
 .bar { width: min(34rem, 80vw); height: 4px; background: var(--faint); }
@@ -207,19 +208,25 @@ input[type="range"] { accent-color: var(--m); width: 100%; min-height: 2.75rem; 
 .t-zero { display: none; }
 .touch.scoped :is(.t-zoom, .t-zero, .t-tag) { display: grid; }
 .touch.scoped .t-zoom { display: block; }
+.t-row { position: absolute; left: calc(50% - 3.6rem); bottom: 8px; display: flex; gap: 8px; }
+.t-pill { position: static; width: auto; height: 44px; border-radius: 22px; padding: 0 16px; white-space: nowrap; font-size: 17px; background: rgba(10, 12, 10, .4); border-color: rgba(236, 230, 214, .3); }
+.t-vision { display: none; right: calc(var(--e) + 64 * var(--s)); bottom: calc(190 * var(--s)); }
+.touch.scoped .t-vision { display: grid; }
+.touch.scoped .t-row { display: none; }
 .touch.scoped :is(.t-gadget) { display: none; }
 .touch.scoped .t-zero { right: calc(var(--e) + 64 * var(--s)); bottom: calc(254 * var(--s)); }
 .touch.scoped .t-tag { right: var(--e); bottom: calc(196 * var(--s)); }
-.touching .h-gun { right: 50%; transform: translateX(50%); bottom: 12px; grid-template-columns: auto auto; gap: 0 .9rem; align-items: baseline; justify-items: start; }
+.touching .h-gun { right: calc(50% + 4.2rem); bottom: 10px; }
 .touching .h-rounds b { font-size: 2.2rem; }
-.touching .h-ammo { display: none; }
-.touching .h-gear { margin: 0; }
-.touching .h-body { left: 50%; transform: translateX(calc(-50% - 9.5rem)); bottom: 14px; }
+.touching :is(.h-ammo, .h-gear) { display: none; }
+.touching .h-body { left: 50%; transform: translateX(-50%); bottom: 60px; }
 .touching .h-hp { width: 5.5rem; }
 .touching .h-stance { display: none; }
 .touching .h-feed { right: calc(max(1.6rem, env(safe-area-inset-right)) + 56px); font-size: 1.05rem; }
 .touching .scoped .h-card, .touching.scoped .h-card { left: calc(var(--pad) + 70px); }
-.touching.scoped :is(.h-gun, .h-body, .h-targets) { display: none; }
+.touching.scoped .h-targets { display: none; }
+.touching.scoped .h-gun { right: auto; left: calc(var(--pad) + 70px); bottom: 14px; }
+.touching.scoped .h-body { left: calc(var(--pad) + 70px); transform: none; bottom: 8px; }
 .touching.scoped .h-card dd { font-size: 1.1rem; }
 .touching.scoped .h-card dd[data-k="range"] { font-size: 1.35rem; }
 .touching.scoped .h-card dl { gap: 0; grid-template-columns: 1fr; }
@@ -248,5 +255,8 @@ input[type="range"] { accent-color: var(--m); width: 100%; min-height: 2.75rem; 
   .s-cols { grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); } .binds { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
   .map { height: calc(100dvh - 1.8rem); } .map-side { gap: .7rem; }
 }
+@media (max-height: 480px) and (min-width: 641px) { .brief { position: relative; } .b-foot { position: absolute; top: 0; right: 0; bottom: auto; } .b-foot .go { min-width: 9rem; padding-inline: 1.6rem; } .b-head { padding-right: 11rem; } }
 @media (max-width: 640px) { .t-best { display: none; } .b-gun, .debrief, .pause, .mapPage { grid-template-columns: 1fr; } .g-pick { grid-row: auto; } .map { max-width: 100%; width: 100%; height: auto; } .stats { grid-template-columns: 1fr auto; } .b-head { grid-template-columns: 1fr; } .m-shade { background: linear-gradient(0deg, rgba(14, 16, 12, .92) 55%, rgba(14, 16, 12, .35)); } }
 @media (prefers-reduced-motion: reduce) { .m-back, .h-x li, .turn::before { transition: none; animation: none; } }
+
+.touch.scoped .t-stick { display: none; }
