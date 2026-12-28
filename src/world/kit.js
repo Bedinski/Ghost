@@ -1,4 +1,5 @@
 // Building with scanned surfaces. Everything put up here is drawn, stops bullets by its real thickness, blocks sight and can be stood on.
+import { PROPS } from './things.js';
 import * as THREE from 'three';
 import { surface, glassMaterial, texture, MATTER } from './surfaces.js';
 import { patch, WEATHER, std, leafy, U } from '../render/shared.js';
@@ -52,7 +53,7 @@ export async function art(name, o = {}) {
 
 export class Kit {
   /** world: gets the colliders. */
-  constructor(world, scatter) { this.world = world; this.scatter = scatter; this.group = new THREE.Group(); this.batch = new Map(); this.inst = new Map(); this.stack = [new THREE.Matrix4()]; this.rng = new Rng(77); this.glass = []; this.lights = []; }
+  constructor(world, scatter) { this.world = world; this.scatter = scatter; this.group = new THREE.Group(); this.batch = new Map(); this.inst = new Map(); this.things = new Map(); this.stack = [new THREE.Matrix4()]; this.rng = new Rng(77); this.glass = []; this.lights = []; }
   get top() { return this.stack[this.stack.length - 1]; }
   /** Everything built inside f stands at x, y, z turned by yaw. */
   at(x, y, z, yaw, f) { const m = new THREE.Matrix4().makeRotationY(yaw || 0).setPosition(x, y, z).premultiply(this.top); this.stack.push(m); const r = f(this); this.stack.pop(); return r; }
@@ -75,6 +76,11 @@ export class Kit {
     for (const e of [1, -1]) { const o = b.pos.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = at(i, j); v0.subVectors(at(i + 1, j), at(i - 1, j)); v1.subVectors(at(i, j + 1), at(i, j - 1)); v0.cross(v1).normalize().multiplyScalar(e); b.pos.push(p.x + v0.x * 0.004, p.y + v0.y * 0.004, p.z + v0.z * 0.004); b.nor.push(v0.x, v0.y, v0.z); b.uv.push(i / nu * su * t, j / nv * sv * t); if (i < nu && j < nv) { const q = o + j * (nu + 1) + i; if (e > 0) b.idx.push(q, q + 1, q + nu + 1, q + nu + 1, q + 1, q + nu + 2); else b.idx.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2); } } }
   }
   /** A box that is only felt, not seen. */
+  /** One of the finished models. o: { s, matter, thick, solid (true: a hollow box round it, 'mesh': its own shape, [[x, y, z, sx, sy, sz, matter, thick], ..]: these boxes, false), nav, ref }. false if there is no such model. */
+  prop(id, x, y, z, yaw = 0, o = {}) {
+    const T = PROPS.get(id); if (!T) return false; const s = o.s || 1, M = new THREE.Matrix4().multiplyMatrices(this.top, m0.compose(v0.set(x, y, z), q0.setFromEuler(e0.set(o.pitch || 0, yaw, o.roll || 0, 'YXZ')), v1.set(s, s, s))); if (!this.things.has(id)) this.things.set(id, []); this.things.get(id).push(M); const k = o.solid ?? true, c = T.lo.map((q, i) => (q + T.hi[i]) / 2 * s), d = T.lo.map((q, i) => (T.hi[i] - q) * s);
+    if (k === 'mesh') this.world.addMesh(T.lods[1] || T.lods[0], M, o.matter || 'steel', { nav: o.nav, ref: o.ref }); else if (k) this.at(x, y, z, yaw, () => { for (const [bx, by, bz, sx, sy, sz, matter, thick] of k === true ? [[c[0], 0, c[2], d[0] * 0.92, d[1] * 0.96, d[2] * 0.92, o.matter || 'sheet', o.thick ?? 2]] : k) this.hit(bx, by, bz, sx, sy, sz, matter, { thick, nav: o.nav }); }); return true;
+  }
   hit(x, y, z, sx, sy, sz, matter, o = {}) { const M = new THREE.Matrix4().multiplyMatrices(this.top, m0.compose(v0.set(x, y + sy / 2, z), q0.setFromEuler(e0.set(o.pitch || 0, o.yaw || 0, o.roll || 0, 'YXZ')), v1.set(1, 1, 1))); return this.world.addBox(M, sx / 2, sy / 2, sz / 2, matter, { thick: o.thick, nav: o.nav, see: o.see }); }
   tube(mat, x, y, z, r, h, o = {}) {
     const s = surface(mat); if (!this.batch.has(mat)) this.batch.set(mat, { pos: [], nor: [], uv: [], idx: [] }); const b = this.batch.get(mat), n = o.seg || 14, t = 1 / s.tile, M = new THREE.Matrix4().multiplyMatrices(this.top, m0.compose(v0.set(x, y, z), q0.setFromEuler(e0.set(o.pitch || 0, o.yaw || 0, o.roll || 0, 'YXZ')), v1.set(1, 1, 1))), i0 = b.pos.length / 3, r1 = o.top ?? r;
@@ -113,9 +119,10 @@ export class Kit {
   finish(maxLights = 8) {
     for (const [name, b] of this.batch) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setIndex(b.idx); const m = new THREE.Mesh(g, surface(name).mat); m.castShadow = m.receiveShadow = true; m.name = name; this.group.add(m); }
     for (const { part, ms } of this.inst.values()) { const c = part.box.getCenter(new THREE.Vector3()), r = part.box.getSize(new THREE.Vector3()).length() / 2, k = this.scatter.kindOf([part.geos, ...(part.low || [])], r, { cast: 'all', keep: 22, min: 0.0035, near: 0.09, mid: 0.022 }); for (const m of ms) { const p = c.clone().applyMatrix4(m), e = m.elements; k.items.push({ m, x: p.x, y: p.y, z: p.z, r: r * Math.hypot(e[0], e[1], e[2]) }); } }
+    for (const [id, ms] of this.things) { const T = PROPS.get(id), material = T.still ||= T.make({ metalness: 0.7 }), b = new THREE.Box3().setFromBufferAttribute(T.lods[0].attributes.position), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2, k = this.scatter.kindOf(T.lods.map((geometry) => [{ geometry, material }]), r, { cast: 'all', keep: 22, min: 0.0035, near: 0.16, mid: 0.05 }); for (const m of ms) { const p = c.clone().applyMatrix4(m), e = m.elements; k.items.push({ m, x: p.x, y: p.y, z: p.z, r: r * Math.hypot(e[0], e[1], e[2]) }); } }
     if (this.glass.length) this.makeGlass();
     this.lights.slice(0, maxLights).forEach((l) => { const p = new THREE.PointLight(l.color, l.power, l.dist, 1.8); p.position.copy(l.p); this.group.add(p); });
-    this.batch.clear(); this.inst.clear(); return this.group;
+    this.batch.clear(); this.inst.clear(); this.things.clear(); return this.group;
   }
   makeGlass() {
     const n = this.glass.length, g = new THREE.PlaneGeometry(1, 1), hits = this.hitAttr = new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(-9), 4), size = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); g.setAttribute('aHits', hits); g.setAttribute('aSize', size);

@@ -9,6 +9,9 @@ export async function loadThing(id, opt = {}) {
     return { id, lods, marks: m.marks, parts: m.parts, wheels: m.wheels || [], boxes: m.boxes || {}, lo, hi, maps: { map, normalMap, roughnessMap, metalnessMap: roughnessMap }, make(o = {}) { return std({ ...this.maps, metalness: 0.75, roughness: 1, envMapIntensity: 1.1, ...opt, ...o }); } };
   })(); cache.set(key, p); p.catch(() => cache.delete(key)); return p;
 }
+/** Finished models that stand about in a place; fetched before it is built (mission.props). */
+export const PROPS = new Map();
+export async function fetchProps(ids) { await Promise.all((ids || []).filter((i) => !PROPS.has(i)).map(async (i) => { const T = await loadThing(i).catch(() => null); if (T) PROPS.set(i, T); })); }
 function folded(T) {
   if (T.folds) return T.folds; const [, py, pz] = T.marks.pod, y0 = py - 0.045, a = -1.72, c = Math.cos(a), s = Math.sin(a); return T.folds = T.lods.map((g) => {
     const o = g.clone(), P = o.attributes.position.array, N = o.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { const y = P[i + 1] - y0, z = P[i + 2] - pz; if (y > 0 || z < -0.07 || z > 0.13) continue; const n = i / 3 * 4, ny = N[n + 1], nz = N[n + 2]; P[i] *= 1 - 0.5 * Math.min(1, -y / 0.12); P[i + 1] = y0 - 0.004 + y * c - z * s; P[i + 2] = pz + y * s + z * c; N[n + 1] = ny * c - nz * s; N[n + 2] = ny * s + nz * c; } o.computeBoundingSphere(); return o; });

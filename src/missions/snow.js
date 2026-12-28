@@ -1,4 +1,5 @@
 // White Lantern: a radar station on a mountain saddle, late in a cold afternoon.
+import { dress } from './dressing.js';
 import { fbm, ridged, smooth, lerp, clamp, noise2 } from '../core/util.js';
 import { bags, row, PART, tower, container, shed, clutter, house, cabin, radome, tank } from '../world/build.js';
 import { fir, tuft } from '../world/scatter.js';
@@ -70,6 +71,7 @@ export const snow = {
     shed(K, 25, g(25, 28), 28, 0, 9, 11, 3.6, 'greenmetal', 'darksteel'); K.box('greenmetal', 25, g(25, 28), 33.6, 9.6, 3.6, 0.08, { matter: 'sheet', thick: 2 }); K.box('planks', 28.8, g(29, 31) + 0.8, 31, 0.8, 0.07, 3.4); K.lamp(25, g(25, 26) + 3.3, 26, '#ffd59a', 30, 13); K.box('lamp', 25, g(25, 28) + 3.4, 26, 1.2, 0.08, 0.16, { solid: false });
     for (const x of [46, 50, 54]) { const y = g(x, 23); const ty = tank(K, x, y, 23.3, Math.PI / 2, 1.0, 5.4, 'paintwhite'); c.tanks.push({ x, y: ty, z: 23.3, r: 1.0, l: 5.4 }); }
     K.tube('concrete', 66, g(66, -22) - 0.6, -22, 9.4, 0.74, { seg: 44, nav: false }); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; K.box(i % 2 ? 'redlamp' : 'lamp', 66 + Math.cos(a) * 9.1, g(66, -22) + 0.14, -22 + Math.sin(a) * 9.1, 0.18, 0.16, 0.18, { solid: false }); } K.lamp(66, g(66, -22) + 5, -13, '#ffb27a', 40, 20);
+    dress('snow', K, g);
     // dishes along the west side
     for (const [i, x] of [[0, -56], [1, -64], [2, -72]]) { const y = g(x, 11); K.tube('steel', x, y - 0.4, 11, 0.16, 2.6, { seg: 10 }); K.box('paintgrey', x + 0.7, y, 11.5, 0.7, 1.2, 0.5); await K.put(PART.dish(), [[x, y + 2.5, 11, 2.6 + i * 0.15, 2.1]], { solid: false }); }
     container(K, 41, g(41, 31), 31, 0.05, 'rust', { open: true }); container(K, -8, g(-8, 34), 34, 1.6, 'greenmetal'); container(K, 66, g(66, 26), 26, 0.4, 'rust'); container(K, -20, g(-20, -8), -8, 0.02, 'greenmetal');

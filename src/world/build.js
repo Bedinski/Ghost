@@ -84,7 +84,8 @@ export function tower(K, x, y, z, yaw, h = 6, o = {}) {
     for (let k = 0; k < Math.floor(h / 2.6); k++) { const yy = k * 2.6 + 0.2, d = Math.hypot(w, 2.4), an = Math.atan2(2.4, w); for (const s of [-1, 1]) { K.box(leg, 0, yy + 1.15, s * w / 2, d, 0.09, 0.05, { roll: k % 2 ? an : -an, nav: false }); K.box(leg, s * w / 2, yy + 1.15, 0, 0.05, 0.09, d, { pitch: k % 2 ? an : -an, nav: false }); } }
     K.box(plank, 0, h, 0, w + 0.5, 0.08, w + 0.5, { nav: false }); for (const s of [-1, 1]) { K.box(plank, 0, h + 0.08, s * (w / 2 + 0.12), w + 0.5, 0.95, 0.05, { nav: false }); K.box(plank, s * (w / 2 + 0.12), h + 0.08, 0, 0.05, 0.95, w + 0.5, { nav: false }); }
     K.box(roof, 0, h + 2.35, 0, w + 1.3, 0.05, w + 1.3, { roll: 0.09, thick: 2, nav: false }); for (let k = 0; k < h / 0.35; k++) K.box(leg, 0, k * 0.35 + 0.2, w / 2 + 0.33, 0.5, 0.04, 0.04, { solid: false }); for (const s of [-1, 1]) K.box(leg, s * 0.27, 0, w / 2 + 0.33, 0.06, h + 1.1, 0.06, { solid: false });
-    if (o.light !== false) { K.box('black', w / 2 + 0.2, h + 1.1, -w / 2 - 0.2, 0.34, 0.34, 0.3, { solid: false }); K.box('lamp', w / 2 + 0.2, h + 1.14, -w / 2 - 0.36, 0.26, 0.26, 0.02, { solid: false }); } return K.point(0, h + 0.08, 0);
+    if (o.gun !== false && K.prop('lmg', 0, h + 1.24, -w / 2 - 0.16, Math.PI, { solid: false })) { K.tube('darksteel', 0, h + 0.95, -w / 2 - 0.14, 0.025, 0.3, { seg: 8, solid: false }); K.box('greenmetal', 0.13, h + 1.1, -w / 2 - 0.02, 0.1, 0.16, 0.24, { solid: false }); }
+    if (o.light !== false && !K.prop('searchlight', w / 2 - 0.1, h + 1.03, -w / 2 - 0.1, Math.PI + 0.25, { s: 0.75, solid: false, pitch: 0.0 })) { K.box('black', w / 2 + 0.2, h + 1.1, -w / 2 - 0.2, 0.34, 0.34, 0.3, { solid: false }); K.box('lamp', w / 2 + 0.2, h + 1.14, -w / 2 - 0.36, 0.26, 0.26, 0.02, { solid: false }); } return K.point(0, h + 0.08, 0);
   });
 }
 /** Shipping container; ribs down its sides. open: doors ajar */
