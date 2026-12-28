@@ -88,7 +88,7 @@ export function surface(name) {
       steel: [{ color: '#4b4f50', metalness: 0.85, roughness: 0.45 }, 'steel'], darksteel: [{ color: '#22262a', metalness: 0.7, roughness: 0.5 }, 'steel'], paintgreen: [{ color: '#474d38', metalness: 0.2, roughness: 0.6 }, 'sheet'], painttan: [{ color: '#a58f68', metalness: 0.15, roughness: 0.65 }, 'sheet'],
       paintgrey: [{ color: '#7c8286', metalness: 0.2, roughness: 0.55 }, 'sheet'], paintwhite: [{ color: '#c9cbc8', metalness: 0.1, roughness: 0.6 }, 'sheet'], paintorange: [{ color: '#b2521c', metalness: 0.1, roughness: 0.55 }, 'sheet'], black: [{ color: '#121314', roughness: 0.55 }, 'plastic'], white: [{ color: '#d6d6d0', roughness: 0.7 }, 'plaster'],
       wire: [{ color: '#6c6f6e', metalness: 0.6, roughness: 0.5 }, 'leaves'], carpet: [{ color: '#4a2020', roughness: 0.95 }, 'wood'], cloth: [{ color: '#8f8a78', roughness: 0.95 }, 'canvas'], lamp: [{ color: '#fff', emissive: '#ffe2b0', emissiveIntensity: 9 }, 'glass'], redlamp: [{ color: '#300', emissive: '#ff2010', emissiveIntensity: 14 }, 'glass'], pinklamp: [{ color: '#300', emissive: '#ff2f86', emissiveIntensity: 9 }, 'glass'], cyanlamp: [{ color: '#033', emissive: '#1fc8ff', emissiveIntensity: 8 }, 'glass'], greenlamp: [{ color: '#030', emissive: '#4dff8a', emissiveIntensity: 6 }, 'glass'], bluelamp: [{ color: '#fff', emissive: '#bcd8ff', emissiveIntensity: 9 }, 'glass'],
-    }[name]; if (!plain) throw new Error('no surface ' + name); m = std(plain[0]); matter = plain[1];
+    }[name]; if (!plain) throw new Error('no surface ' + name); m = name === 'carpet' || name === 'cloth' ? std(plain[0], { key: 'dry' }) : std(plain[0]); matter = plain[1];
   }
   const s = { name, mat: m, tile, matter }; made.set(name, s); return s;
 }

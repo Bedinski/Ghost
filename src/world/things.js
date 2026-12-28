@@ -9,9 +9,15 @@ export async function loadThing(id, opt = {}) {
     return { id, lods, marks: m.marks, parts: m.parts, wheels: m.wheels || [], boxes: m.boxes || {}, lo, hi, maps: { map, normalMap, roughnessMap, metalnessMap: roughnessMap }, make(o = {}) { return std({ ...this.maps, metalness: 0.75, roughness: 1, envMapIntensity: 1.1, ...opt, ...o }); } };
   })(); cache.set(key, p); p.catch(() => cache.delete(key)); return p;
 }
+function folded(T) {
+  if (T.folds) return T.folds; const [, py, pz] = T.marks.pod, y0 = py - 0.045, a = -1.72, c = Math.cos(a), s = Math.sin(a); return T.folds = T.lods.map((g) => {
+    const o = g.clone(), P = o.attributes.position.array, N = o.attributes.normal.array; for (let i = 0; i < P.length; i += 3) { const y = P[i + 1] - y0, z = P[i + 2] - pz; if (y > 0 || z < -0.07 || z > 0.13) continue; const n = i / 3 * 4, ny = N[n + 1], nz = N[n + 2]; P[i] *= 1 - 0.5 * Math.min(1, -y / 0.12); P[i + 1] = y0 - 0.004 + y * c - z * s; P[i + 2] = pz + y * s + z * c; N[n + 1] = ny * c - nz * s; N[n + 2] = ny * s + nz * c; } o.computeBoundingSphere(); return o; });
+}
 /** One movable object that picks its level by how big it looks. */
 export class Thing extends THREE.Mesh {
   constructor(T, material) { super(T.lods[0], material || (T.mat ||= T.make())); this.T = T; this.lod = 0; this.castShadow = this.receiveShadow = true; this.raycast = () => {}; }
-  detail(l) { l = Math.min(l, this.T.lods.length - 1); if (l !== this.lod) { this.lod = l; this.geometry = this.T.lods[l]; } }
+  detail(l) { l = Math.min(l, this.T.lods.length - 1); if (l !== this.lod) { this.lod = l; this.geometry = (this.tucked ? folded(this.T) : this.T.lods)[l]; } }
+  /** Folds the legs of a bipod forward under the barrel, or lets them down. */
+  legs(down) { const t = !down && !!this.T.marks.pod; if (t === !!this.tucked) return; this.tucked = t; this.geometry = (t ? folded(this.T) : this.T.lods)[this.lod]; }
   mark(k, out) { const m = this.T.marks[k] || [0, 0, 0]; return out.set(m[0], m[1], m[2]).applyMatrix4(this.matrixWorld); }
 }

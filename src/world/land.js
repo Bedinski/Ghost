@@ -3,6 +3,11 @@ import { fbm, ridged, smooth, lerp, clamp } from '../core/util.js';
 
 /** Distance from x, z to a line of points. */
 export const along = (P) => (x, z) => { let m = 1e9; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < m) m = d; } return m; };
+/** A driven track: the ground h(x, z) evened out along a line of points, eased into the land on both sides. */
+export function track(h, P, { wide = 3.6, ease = 14, soft = 9 } = {}) {
+  let S = null; const plan = () => { S = []; let o = 0; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 3)), q = { ax, az, dx: bx - ax, dz: bz - az, L, n, o }; for (let k = 0; k < n; k++) (S.h ||= []).push(h(ax + q.dx * k / n, az + q.dz * k / n)); o += n; S.push(q); } S.h.push(h(...P[P.length - 1])); const N = S.h.length, ring = Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1; for (let pass = 0; pass < 2; pass++) { const a = S.h; S.h = a.map((_, i) => { let s = 0, w = 0; for (let k = -soft; k <= soft; k++) { let j = i + k; if (ring) j = (j + (N - 1) * 2) % (N - 1); else if (j < 0 || j >= N) continue; const g = 1 - Math.abs(k) / (soft + 1); s += a[j] * g; w += g; } return s / w; }); } };
+  return (x, z, y) => { if (!S) plan(); let m = ease, at = 0; for (const q of S) { const t = clamp(((x - q.ax) * q.dx + (z - q.az) * q.dz) / (q.L * q.L)), d = Math.hypot(x - q.ax - q.dx * t, z - q.az - q.dz * t); if (d < m) { m = d; at = q.o + t * q.n; } } if (m >= ease) return y; const i = Math.floor(at), f = at - i, b = S.h[Math.min(i + 1, S.h.length - 1)]; return lerp(y, S.h[i] + (b - S.h[i]) * f, smooth(ease, wide, m)); };
+}
 /** Lowers what stands between each nest and the centre, and gives the nest a level place to lie with a slope in front for the bipod. */
 export function views(h, x, z, nests, [cx, cz], base, { from = 60, wide = 60, rough = 1 } = {}) {
   for (const n of nests) {

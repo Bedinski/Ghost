@@ -5,6 +5,8 @@ import { Q, clamp } from '../core/util.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const B = { hips: 0, spine1: 1, spine2: 2, chest: 3, neck: 4, head: 5, lSho: 6, lArm: 7, lFore: 8, lHand: 9, lFing: 10, rSho: 11, rArm: 12, rFore: 13, rHand: 14, rFing: 15, lLeg: 16, lShin: 17, lFoot: 18, lToe: 19, rLeg: 20, rShin: 21, rFoot: 22, rToe: 23 };
+/** Helper bones for the skin alone (made in pack.py): half a shoulder, elbow, hip, knee; the turn of a forearm; an upper arm without its turn; the outer half of the fingers. HAND_TO: the real bone each stands for. */
+export const NS = 38, HAND_TO = [7, 12, 8, 13, 16, 20, 17, 21, 8, 13, 7, 12, 10, 15], real = (b) => (b < 24 ? b : HAND_TO[b - 24]);
 export const NB = 24, PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 9, 3, 11, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22];
 const SWAP = [[6, 11], [7, 12], [8, 13], [9, 14], [10, 15], [16, 20], [17, 21], [18, 22], [19, 23]];
 const UPPER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], ARMS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
@@ -38,7 +40,7 @@ export class Body {
   constructor(fig) {
     this.fig = fig; this.pos = new THREE.Vector3(); this.yaw = 0; this.lean = [0, 0]; this.pose = makePose(); this.from = makePose(); this.fromW = 0; this.fromRate = 0;
     this.base = { name: 'idle', t: 0, rate: 1 }; this.old = null; this.fade = 1; this.fadeRate = 4; this.up = null; this.upW = 0; this.upTo = 0; this.upRate = 5;
-    this.jp = new Float32Array(NB * 3); this.jq = new Float32Array(NB * 4); this.top = new Float32Array(3); this.bones = new Float32Array(12 * 12 * 4); this.tex = new THREE.DataTexture(this.bones, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
+    this.jp = new Float32Array(NB * 3); this.jq = new Float32Array(NB * 4); this.top = new Float32Array(3); this.bones = new Float32Array(16 * 10 * 4); this.tex = new THREE.DataTexture(this.bones, 16, 10, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
     const self = this; this.skeleton = { boneTexture: this.tex, bones: [], boneInverses: [], boneMatrices: this.bones, frame: -1, update() { self.tex.needsUpdate = true; }, computeBoneTexture() { return this; }, dispose() { self.tex.dispose(); } };
     this.twist = new Float32Array(NB * 3); this.twistV = new Float32Array(NB * 3); this.flinchy = false; this.aim = { yaw: 0, pitch: 0, w: 0 }; this.look = { yaw: 0, pitch: 0 }; this.reach = [null, null]; this.curl = [0.35, 0.35]; this.loose = null; this.gone = new Uint8Array(NB); this.mute = {}; this.speedNow = 0;
   }
@@ -61,11 +63,23 @@ export class Body {
 
   update(dt) {
     if (this.loose) { this.stepLoose(dt); return; }
-    const b = this.base, P = this.pose; b.t += dt * b.rate; Moves.sample(b.name, b.t, P, b.flip);
-    if (this.old) { this.fade += dt * this.fadeRate; if (this.fade >= 1) this.old = null; else { this.old.t += dt * this.old.rate; Moves.sample(this.old.name, this.old.t, pa, this.old.flip); const t = this.fade * this.fade * (3 - 2 * this.fade); blend(P, pa, P, t); } }
+    const b = this.base, P = this.pose; b.t += dt * b.rate; Moves.sample(b.name, b.t, P, b.flip); P.root[1] += this.rests(b);
+    if (this.old) { this.fade += dt * this.fadeRate; if (this.fade >= 1) this.old = null; else { this.old.t += dt * this.old.rate; Moves.sample(this.old.name, this.old.t, pa, this.old.flip); pa.root[1] += this.rests(this.old); const t = this.fade * this.fade * (3 - 2 * this.fade); blend(P, pa, P, t); } }
     if (this.up) { this.upW = clamp(this.upW + Math.sign(this.upTo - this.upW) * dt * this.upRate); if (this.upW <= 0 && !this.upTo) this.up = null; else { this.up.t += dt * this.up.rate; Moves.sample(this.up.name, this.up.t, pb, this.up.flip); const t = this.upW * this.upW * (3 - 2 * this.upW); this.levelled(P, pb, this.up.arms); blend(P, P, pb, t, this.up.arms ? ARMS : UPPER); } }
     if (this.fromW > 0) { this.fromW -= dt * this.fromRate; if (this.fromW > 0) { const t = this.fromW * this.fromW * (3 - 2 * this.fromW); blend(P, P, this.from, t); } }
     this.solve(dt);
+  }
+  /** The clips were made for one body, and these wear boots, pouches and packs: how much higher the hips must be so that this figure's own skin rests on the ground. One value for a loop, a row of them for a movement that happens once. */
+  rests(b) {
+    const F = this.fig, G = F.rest; if (!G) return 0; let r = G.get(b.name);
+    if (!r) {
+      const c = Moves.clips[b.name], once = c.kind === 'once', n = once ? 10 : 6, g = F.lods[2] || F.lods[0], X = g.attributes.position.array, I = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, C = g.attributes.aCut.array, t = Body.probe?.fig === F ? Body.probe : (Body.probe = new Body({ ...F, rest: null })), M = t.bones, ys = []; r = new Float32Array(once ? n : 1); let low = 9; t.fig.rest = null; t.old = null; t.pos.set(0, 0, 0); t.yaw = 0; t.base = { name: b.name, t: 0, rate: 0 };
+      for (let i = 0; i < n; i++) {
+        t.base.t = once ? i / (n - 1) * (c.frames - 1) / Moves.fps : i / n * c.frames / Moves.fps; t.update(0); ys.length = 0;
+        for (let v = 0; v < X.length / 3; v++) { const l = Math.round(C[v * 2] / 40); if (l === 2 || l === 3) continue; let y = 0; for (let k = v * 4; k < v * 4 + 4; k++) { if (!W[k]) break; const m = I[k] * 16; y += (M[m + 1] * X[v * 3] + M[m + 5] * X[v * 3 + 1] + M[m + 9] * X[v * 3 + 2] + M[m + 13]) * W[k] / 255; } if (y < 0.25) ys.push(y); }
+        ys.sort((p, q) => p - q); const y = ys.length ? ys[Math.floor(Math.min(ys.length - 1, X.length / 3 * (t.jp[1] < 0.35 ? 0.034 : 0.006)))] : 0; if (once) r[i] = -y / F.scale; else low = Math.min(low, y); } if (!once) r[0] = -(low === 9 ? 0 : low) / F.scale; G.set(b.name, r); // the odd loose rag may sink in, and pouches do under a man who lies on them
+    }
+    if (r.length === 1) return r[0]; const x = clamp(b.t * Moves.fps / (Moves.clips[b.name].frames - 1)) * (r.length - 1), i = Math.min(r.length - 2, Math.floor(x)); return r[i] + (r[i + 1] - r[i]) * (x - i);
   }
   /** Turns an upper-body pose so that it sits on the hips (or the chest) of the pose below. */
   levelled(P, U, arms) { const r = arms ? 3 : 0, q = tq; q[0] = -U.q[r * 4]; q[1] = -U.q[r * 4 + 1]; q[2] = -U.q[r * 4 + 2]; q[3] = U.q[r * 4 + 3]; Q.mul(q, 4, P.q, r * 4, q, 0); if (!arms) { const y = q[5], w = q[7], l = 1 / (Math.hypot(y, w) || 1); q[4] = 0; q[5] = y * l; q[6] = 0; q[7] = w * l; } const list = arms ? ARMS : UPPER, d = Body.t4; for (const k of list) { Q.mul(d, 0, q, 4, U.q, k * 4); U.q[k * 4] = d[0]; U.q[k * 4 + 1] = d[1]; U.q[k * 4 + 2] = d[2]; U.q[k * 4 + 3] = d[3]; } }
@@ -80,7 +94,7 @@ export class Body {
     // into the world
     const y0 = Math.sin(this.yaw / 2), w0 = Math.cos(this.yaw / 2), R = this.jq, S = this.fig.scale; tq[0] = this.lean[0]; tq[1] = 0; tq[2] = this.lean[1]; tq[3] = Math.sqrt(Math.max(0, 1 - tq[0] * tq[0] - tq[2] * tq[2])); tq[4] = 0; tq[5] = y0; tq[6] = 0; tq[7] = w0; Q.mul(d, 0, tq, 0, tq, 4); const f = Body.t5; f.set(d); for (let k = 0; k < NB; k++) Q.mul(R, k * 4, f, 0, q, k * 4);
     Q.rot(tv, 0, f, 0, P.root[0] * S, P.root[1] * S, P.root[2] * S); const p = this.jp; p[0] = this.pos.x + tv[0]; p[1] = this.pos.y + tv[1] + (this.fig.lift || 0); p[2] = this.pos.z + tv[2]; this.chain();
-    if (this.feet) this.plant(); if (this.hook) this.hook(this); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
+    if (this.feet) { if (this.lying) this.drape(); else this.plant(); } if (this.hook) this.hook(this); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
   }
   chain(from = 1) { const p = this.jp, R = this.jq, O = this.fig.off; for (let k = from; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; } }
   /** Bends a two-bone limb so that its end gets to a place. */
@@ -99,16 +113,34 @@ export class Body {
     const p = this.jp, g0 = this.pos.y, L = B.lFoot * 3, R = B.rFoot * 3, a = clamp(this.feet(p[L], p[L + 2], g0) - g0, -0.55, 0.55), b = clamp(this.feet(p[R], p[R + 2], g0) - g0, -0.55, 0.55), low = Math.min(a, b, 0); if (Math.abs(a) < 0.012 && Math.abs(b) < 0.012) return; for (let k = 0; k < NB; k++) p[k * 3 + 1] += low; const la = p[L + 1] - low + a, lb = p[R + 1] - low + b;
     this.bendTo(B.lLeg, B.lShin, B.lFoot, p[L], la, p[L + 2]); this.bendTo(B.rLeg, B.rShin, B.rFoot, p[R], lb, p[R + 2]); this.after(B.lToe); this.after(B.rToe);
   }
+  /** Lying down: trunk, thighs and shins each follow the ground they lie on. */
+  drape() {
+    const p = this.jp, d = Body.t4, G = (k) => this.feet(p[k * 3], p[k * 3 + 2], this.pos.y) - this.pos.y, g0 = clamp(G(0), -0.4, 0.4), swing = (a, b, from, to, rise) => { const x = p[b * 3] - p[a * 3], y = p[b * 3 + 1] - p[a * 3 + 1], z = p[b * 3 + 2] - p[a * 3 + 2]; Q.arc(d, 0, x, y, z, x, y + clamp(rise, -0.3, 0.3), z); for (let k = from; k <= to; k++) this.turnBone(k, d); };
+    p[1] += g0; this.chain(); swing(0, 5, 1, 15, G(5) - g0); this.chain(); for (const l of [16, 20]) { swing(l, l + 1, l, l + 3, G(l + 1) - g0); this.chain(l); swing(l + 1, l + 2, l + 1, l + 3, G(l + 2) - G(l + 1)); } this.chain(16);
+  }
   /** Joints -> matrices for the skin. */
   skin() {
-    const p = this.jp, R = this.jq, F = this.fig, M = this.bones, A = F.align, Bn = F.bind, d = Body.t4; const c0 = this.curl[0], c1 = this.curl[1];
+    const p = this.jp, R = this.jq, F = this.fig, A = F.align, d = Body.t4, t = Body.t6, S = Body.sq; const c0 = this.curl[0], c1 = this.curl[1];
     for (let k = 0; k < NB; k++) {
-      if (k === 10 || k === 15) { const s = k === 10 ? 1 : -1, a = (k === 10 ? c0 : c1) * 1.9; tq[0] = 0; tq[1] = 0; tq[2] = Math.sin(-a * s / 2); tq[3] = Math.cos(a / 2); Q.mul(R, k * 4, R, (k - 1) * 4, tq, 0); } // fingers close about the palm
-      Q.mul(d, 0, R, k * 4, A, k * 4); const x = d[0], y = d[1], z = d[2], w = d[3], o = k * 16, bx = Bn[k * 3], by = Bn[k * 3 + 1], bz = Bn[k * 3 + 2];
-      const m0 = 1 - 2 * (y * y + z * z), m1 = 2 * (x * y + z * w), m2 = 2 * (x * z - y * w), m4 = 2 * (x * y - z * w), m5 = 1 - 2 * (x * x + z * z), m6 = 2 * (y * z + x * w), m8 = 2 * (x * z + y * w), m9 = 2 * (y * z - x * w), m10 = 1 - 2 * (x * x + y * y);
-      M[o] = m0; M[o + 1] = m1; M[o + 2] = m2; M[o + 3] = 0; M[o + 4] = m4; M[o + 5] = m5; M[o + 6] = m6; M[o + 7] = 0; M[o + 8] = m8; M[o + 9] = m9; M[o + 10] = m10; M[o + 11] = 0; M[o + 12] = p[k * 3] - (m0 * bx + m4 * by + m8 * bz); M[o + 13] = p[k * 3 + 1] - (m1 * bx + m5 * by + m9 * bz); M[o + 14] = p[k * 3 + 2] - (m2 * bx + m6 * by + m10 * bz); M[o + 15] = 1;
+      if (k === 10 || k === 15) { const s = k === 10 ? 1 : -1, c = k === 10 ? c0 : c1, a = c * 1.25, e = c * 1.7, i = k === 10 ? 0 : 1; tq[0] = 0; tq[1] = 0; tq[2] = Math.sin(-a * s / 2); tq[3] = Math.cos(a / 2); Q.mul(R, k * 4, R, (k - 1) * 4, tq, 0); // fingers close about the palm, at the knuckles and again halfway
+        tq[2] = Math.sin(-e * s / 2); tq[3] = Math.cos(e / 2); Q.mul(t, 0, R, k * 4, tq, 0); Q.mul(d, 0, t, 0, A, k * 4); Q.rot(tv, 0, R, k * 4, F.fold[i * 3], F.fold[i * 3 + 1], F.fold[i * 3 + 2]); const j = k * 3; this.place(36 + i, d, 0, p[j] + tv[0], p[j + 1] + tv[1], p[j + 2] + tv[2], F.mid[i * 3], F.mid[i * 3 + 1], F.mid[i * 3 + 2]); }
+      Q.mul(d, 0, R, k * 4, A, k * 4); S[k * 4] = d[0]; S[k * 4 + 1] = d[1]; S[k * 4 + 2] = d[2]; S[k * 4 + 3] = d[3]; this.matrix(k, k, d);
+    }
+    for (let i = 0; i < 2; i++) { // the helpers
+      const a = i ? 12 : 7, l = i ? 20 : 16, rel = (p, c, keep) => { t[0] = -R[p * 4]; t[1] = -R[p * 4 + 1]; t[2] = -R[p * 4 + 2]; t[3] = R[p * 4 + 3]; Q.mul(t, 4, t, 0, R, c * 4); const n = Math.hypot(t[4], t[7]); if (n < 1e-3) { t[0] = 0; t[3] = 1; } else { t[0] = t[4] / n; t[3] = t[7] / n; } if (t[3] < 0) { t[0] = -t[0]; t[3] = -t[3]; } const g = 2 * Math.atan2(t[0], t[3]) * keep; t[0] = Math.sin(g / 2); t[1] = t[2] = 0; t[3] = Math.cos(g / 2); };
+      rel(a - 1, a, -0.75); Q.mul(d, 0, R, a * 4, t, 0); Q.mul(S, (34 + i) * 4, d, 0, A, a * 4); this.matrix(34 + i, a, S, (34 + i) * 4);
+      rel(a + 1, a + 2, 0.62); Q.mul(d, 0, R, (a + 1) * 4, t, 0); Q.mul(d, 0, d, 0, A, (a + 1) * 4); this.matrix(32 + i, a + 1, d);
+      Q.nlerp(d, 0, S, (a - 1) * 4, S, (34 + i) * 4, 0.5); this.matrix(24 + i, a, d); Q.nlerp(d, 0, S, a * 4, S, (a + 1) * 4, 0.5); this.matrix(26 + i, a + 1, d); Q.nlerp(d, 0, S, 0, S, l * 4, 0.5); this.matrix(28 + i, l, d); Q.nlerp(d, 0, S, l * 4, S, (l + 1) * 4, 0.5); this.matrix(30 + i, l + 1, d);
     }
     Q.rot(this.top, 0, R, B.head * 4, 0, F.top, 0.02); this.top[0] += p[15]; this.top[1] += p[16]; this.top[2] += p[17];
+  }
+  /** Skin matrix n: turned like quaternion d (at j) about the joint k. */
+  matrix(n, k, d, j = 0) { const p = this.jp, B_ = this.fig.bind, i = k * 3; this.place(n, d, j, p[i], p[i + 1], p[i + 2], B_[i], B_[i + 1], B_[i + 2]); }
+  /** The same about any place: (px, py, pz) in the world is (bx, by, bz) of the model. */
+  place(n, d, j, px, py, pz, bx, by, bz) {
+    const M = this.bones, x = d[j], y = d[j + 1], z = d[j + 2], w = d[j + 3], o = n * 16;
+      const m0 = 1 - 2 * (y * y + z * z), m1 = 2 * (x * y + z * w), m2 = 2 * (x * z - y * w), m4 = 2 * (x * y - z * w), m5 = 1 - 2 * (x * x + z * z), m6 = 2 * (y * z + x * w), m8 = 2 * (x * z + y * w), m9 = 2 * (y * z - x * w), m10 = 1 - 2 * (x * x + y * y);
+      M[o] = m0; M[o + 1] = m1; M[o + 2] = m2; M[o + 3] = 0; M[o + 4] = m4; M[o + 5] = m5; M[o + 6] = m6; M[o + 7] = 0; M[o + 8] = m8; M[o + 9] = m9; M[o + 10] = m10; M[o + 11] = 0; M[o + 12] = px - (m0 * bx + m4 * by + m8 * bz); M[o + 13] = py - (m1 * bx + m5 * by + m9 * bz); M[o + 14] = pz - (m2 * bx + m6 * by + m10 * bz); M[o + 15] = 1;
   }
   at(k, out) { return out.set(this.jp[k * 3], this.jp[k * 3 + 1], this.jp[k * 3 + 2]); }
   /** A place given in a bone's own frame. */
@@ -166,7 +198,7 @@ export class Body {
   facing() { Q.rot(tv, 0, this.jq, 12, 0, 0, 1); return tv[1] > 0.45 ? 1 : tv[1] < -0.45 ? -1 : 0; }
   remember(dt) { (this.lastJ ||= new Float32Array(NB * 3)).set(this.jp); this.lastDt = dt; }
 }
-Body.t4 = new Float32Array(4); Body.t5 = new Float32Array(4); Body.f = new Float32Array(9); Body.tR = new Float32Array(NB * 4); Body.tP = new Float32Array(NB * 3);
+Body.t4 = new Float32Array(4); Body.t5 = new Float32Array(4); Body.t6 = new Float32Array(8); Body.sq = new Float32Array(NS * 4); Body.f = new Float32Array(9); Body.tR = new Float32Array(NB * 4); Body.tP = new Float32Array(NB * 3);
 
 const dist = (x, a, b) => Math.hypot(x[a * 3] - x[b * 3], x[a * 3 + 1] - x[b * 3 + 1], x[a * 3 + 2] - x[b * 3 + 2]);
 function stick(x, a, b, len, k) { const A = a * 3, C = b * 3, dx = x[C] - x[A], dy = x[C + 1] - x[A + 1], dz = x[C + 2] - x[A + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-5, m = PM[a] + PM[b], e = (d - len) / d * k, u = e * PM[b] / m, v = e * PM[a] / m; x[A] += dx * u; x[A + 1] += dy * u; x[A + 2] += dz * u; x[C] -= dx * v; x[C + 1] -= dy * v; x[C + 2] -= dz * v; }

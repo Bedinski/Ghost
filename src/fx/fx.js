@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { U, patch } from '../render/shared.js'; import { MATTER } from '../world/surfaces.js'; import { rnd, clamp, V } from '../core/util.js';
 const N = 3600, K = { smoke: 0, drop: 1, spark: 2, fire: 3, chip: 4, snow: 5, leaf: 6, glass: 7, flash: 8, mist: 9, ring: 10 };
 const PV = /* glsl */`
-attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iK; varying vec2 q; varying vec4 vC; varying vec4 vK; varying vec3 vW; uniform vec3 uSunCol;
+attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iK; varying vec2 q; varying vec4 vC; varying vec4 vK; varying vec3 vW; varying float vH; uniform vec3 uSunCol;
 void main() { q = position.xy * 2.0; vC = iC; vK = iK; vW = iP.xyz; vec4 m = viewMatrix * vec4( iP.xyz, 1.0 ); float s = iP.w, st = iV.w; vec2 o;
   if ( st > 0.0 ) { vec3 v = mat3( viewMatrix ) * iV.xyz; vec2 d = v.xy; float l = length( d ); d = l > 1e-4 ? d / l : vec2( 0.0, 1.0 ); float len = s + l * st; o = d * position.y * len * 2.0 + vec2( d.y, - d.x ) * position.x * s * 2.0; if ( iK.x == 2.0 ) { float m2 = 0.9 * - m.z / projectionMatrix[ 1 ][ 1 ] / 700.0; o += vec2( d.y, - d.x ) * position.x * m2; } }
   else { float a = iK.y, c = cos( a ), n = sin( a ); o = mat2( c, n, - n, c ) * position.xy * s * 2.0; }
-  m.xy += o; gl_Position = projectionMatrix * m; if ( iP.w <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`;
+  m.xy += o; vH = st > 0.0 || iV.x < -900.0 ? 9.0 : iP.y + dot( o, viewMatrix[ 1 ].xy ) - iV.x; gl_Position = projectionMatrix * m; if ( iP.w <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); }`;
 const PF = /* glsl */`
-precision highp float; varying vec2 q; varying vec4 vC; varying vec4 vK; varying vec3 vW; uniform vec3 uFogCol, uSunCol, uAmb, uFogSun, uSunDir; uniform vec4 uFog; uniform float uTime;
+precision highp float; varying vec2 q; varying vec4 vC; varying vec4 vK; varying vec3 vW; varying float vH; uniform vec3 uFogCol, uSunCol, uAmb, uFogSun, uSunDir; uniform vec4 uFog; uniform float uTime;
 float h2( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); } float n2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h2( i ), h2( i + vec2( 1, 0 ) ), f.x ), mix( h2( i + vec2( 0, 1 ) ), h2( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 float f2( vec2 p ) { return n2( p ) * 0.55 + n2( p * 2.1 + 3.0 ) * 0.3 + n2( p * 4.3 + 9.0 ) * 0.15; }
 void main() { float r = length( q ), k = vK.x, sd = vK.z, life = vK.w; vec3 c = vC.rgb; float a = 0.0, add = 0.0; vec3 lit = uSunCol * 0.36 + uAmb;
@@ -23,7 +23,7 @@ void main() { float r = length( q ), k = vK.x, sd = vK.z, life = vK.w; vec3 c = 
   else if ( k < 7.5 ) { a = step( abs( q.x ) + abs( q.y ) * 0.7, 0.8 ) * 0.7; c = c * lit * 0.6 + uSunCol * 0.8 * step( 0.72, fract( sd * 7.0 + life * 3.0 ) ); }
   else if ( k < 8.5 ) { float an = atan( q.y, q.x ), p = 0.45 + 0.55 * pow( abs( cos( an * 2.5 + sd * 6.0 ) ), 3.0 ); a = smoothstep( p, p * 0.35, r ); c = mix( vec3( 3.0, 1.2, 0.3 ), vec3( 9.0, 6.5, 3.5 ), smoothstep( 0.5, 0.1, r ) ) * vC.rgb; add = 1.0; }
   else { a = smoothstep( 0.10, 0.03, abs( r - 0.85 ) ); c *= lit; }
-  a *= vC.a; if ( a < 0.004 ) discard; vec3 dd = vW - cameraPosition; float l = length( dd ), h0 = exp( - uFog.y * max( cameraPosition.y - uFog.z, -40.0 ) ), dy = uFog.y * dd.y, fk = abs( dy ) < 1e-3 ? 1.0 : ( 1.0 - exp( - dy ) ) / dy, fa = min( uFog.w, 1.0 - exp( - uFog.x * h0 * fk * l ) ); c = mix( c, uFogCol, fa * ( 1.0 - add * 0.7 ) ); gl_FragColor = vec4( c * a, a * ( 1.0 - add ) ); }`;
+  a *= vC.a; if ( k < 0.5 ) a *= smoothstep( 0.0, 0.45, vH ); if ( a < 0.004 ) discard; vec3 dd = vW - cameraPosition; float l = length( dd ), h0 = exp( - uFog.y * max( cameraPosition.y - uFog.z, -40.0 ) ), dy = uFog.y * dd.y, fk = abs( dy ) < 1e-3 ? 1.0 : ( 1.0 - exp( - dy ) ) / dy, fa = min( uFog.w, 1.0 - exp( - uFog.x * h0 * fk * l ) ); c = mix( c, uFogCol, fa * ( 1.0 - add * 0.7 ) ); gl_FragColor = vec4( c * a, a * ( 1.0 - add ) ); }`;
 
 export class Fx {
   constructor(world, scene) {
@@ -33,7 +33,7 @@ export class Fx {
   }
   dispose() { this.g.dispose(); this.mesh.material.dispose(); this.marks.dispose(); this.scene.remove(this.group); }
   /** o: { k, x,y,z, vx,vy,vz, s, s1 (size at the end), life, c:[r,g,b], a, g (gravity share), drag, st (stretch), spin, hit(p) } */
-  add(o) { if (this.p.length >= N) this.p.shift(); o.t = 0; o.g ??= 0; o.drag ??= 0; o.a ??= 1; o.s1 ??= o.s; o.st ??= 0; o.rot ??= rnd.next() * 6.28; o.spin ??= 0; o.sd = rnd.next(); this.p.push(o); return o; }
+  add(o) { if (this.p.length >= N) this.p.shift(); o.t = 0; o.g ??= 0; o.drag ??= 0; o.a ??= 1; o.s1 ??= o.s; o.st ??= 0; o.rot ??= rnd.next() * 6.28; o.spin ??= 0; o.sd = rnd.next(); if (o.k === K.smoke) { const y = this.w.land.height(o.x, o.z); o.gy = o.y - y < 6 && o.y > y - 0.3 ? y : -999; } this.p.push(o); return o; }
   light(x, y, z, power, time, color = 0xffb060, dist = 60) { const l = this.lights.reduce((a, b) => (a.intensity < b.intensity ? a : b)); l.position.set(x, y, z); l.color.set(color); l.distance = dist; l.userData = { t: time, k: time, p: power }; l.intensity = power; }
   update(dt, cam) {
     for (const e of this.emit) { e.t += dt; if (e.t > e.life) { e.dead = true; continue; } e.acc = (e.acc || 0) + dt * e.rate; while (e.acc > 1) { e.acc--; e.f(e); } } if (this.emit.some((e) => e.dead)) this.emit = this.emit.filter((e) => !e.dead);
@@ -41,7 +41,7 @@ export class Fx {
     const P = this.p, wx = U.uWind.value.x * U.uWind.value.z * 2, wz = U.uWind.value.y * U.uWind.value.z * 2; let n = 0; for (let i = 0; i < P.length; i++) { const o = P[i]; o.t += dt; if (o.t >= o.life) continue; if (o.g) o.vy -= 9.8 * o.g * dt; if (o.drag) { const f = Math.exp(-o.drag * dt), w = o.windy ?? (o.k === 0 || o.k === 9 ? 1 : 0); o.vx = wx * w + (o.vx - wx * w) * f; o.vy *= f; o.vz = wz * w + (o.vz - wz * w) * f; } o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; o.rot += o.spin * dt;
       if (o.hit && o.y < (o.floor ?? (o.floor = this.w.floor(o.x, o.z, o.y, 0.1)))) { if (Math.abs((o.fx ?? o.x) - o.x) + Math.abs((o.fz ?? o.z) - o.z) > 0.6 || o.fx === undefined) { o.floor = this.w.floor(o.x, o.z, o.y + 0.3, 0.1); o.fx = o.x; o.fz = o.z; } if (o.y < o.floor) { o.y = o.floor; if (o.hit(o) !== false) continue; } } P[n++] = o; }
     P.length = n; if (cam) { const c = cam.position; for (const o of P) o.d = (o.x - c.x) ** 2 + (o.y - c.y) ** 2 + (o.z - c.z) ** 2; P.sort((a, b) => b.d - a.d); }
-    const a = this.iP.array, b = this.iV.array, c = this.iC.array, d = this.iK.array; for (let i = 0; i < n; i++) { const o = P[i], k = i * 4, u = o.t / o.life, fade = o.k === 0 || o.k === 9 ? Math.min(1, u * 9) * (1 - u) ** 0.8 : o.k === 3 ? 1 - u * u : o.k === 2 ? 1 - u : u > 0.8 ? (1 - u) * 5 : 1; a[k] = o.x; a[k + 1] = o.y; a[k + 2] = o.z; a[k + 3] = o.s + (o.s1 - o.s) * (1 - (1 - u) ** 2); b[k] = o.vx; b[k + 1] = o.vy; b[k + 2] = o.vz; b[k + 3] = o.st; c[k] = o.c[0]; c[k + 1] = o.c[1]; c[k + 2] = o.c[2]; c[k + 3] = o.a * fade; d[k] = o.k; d[k + 1] = o.rot; d[k + 2] = o.sd; d[k + 3] = u; }
+    const a = this.iP.array, b = this.iV.array, c = this.iC.array, d = this.iK.array; for (let i = 0; i < n; i++) { const o = P[i], k = i * 4, u = o.t / o.life, fade = o.k === 0 || o.k === 9 ? Math.min(1, u * 9) * (1 - u) ** 0.8 : o.k === 3 ? 1 - u * u : o.k === 2 ? 1 - u : u > 0.8 ? (1 - u) * 5 : 1; a[k] = o.x; a[k + 1] = o.y; a[k + 2] = o.z; a[k + 3] = o.s + (o.s1 - o.s) * (1 - (1 - u) ** 2); b[k] = o.gy ?? o.vx; b[k + 1] = o.vy; b[k + 2] = o.vz; b[k + 3] = o.st; c[k] = o.c[0]; c[k + 1] = o.c[1]; c[k + 2] = o.c[2]; c[k + 3] = o.a * fade; d[k] = o.k; d[k + 1] = o.rot; d[k + 2] = o.sd; d[k + 3] = u; }
     this.g.instanceCount = n; for (const q of [this.iP, this.iV, this.iC, this.iK]) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = n > 0; }
     this.marks.flush(); for (const s of this.solids) s.update(dt); if (this.solids.some((s) => s.dead)) this.solids = this.solids.filter((s) => !s.dead || (this.group.remove(s.mesh), false));
   }

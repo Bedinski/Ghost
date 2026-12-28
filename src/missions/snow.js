@@ -19,6 +19,7 @@ function height(x, z) {
 export const snow = {
   id: 'snow', name: 'White Lantern', place: 'Skarn Saddle', nests, clothes: 'sniper_snow', seed: 41, tone: '#9fc4e6', center: C, bounds: 560, zero: 300, dusty: [0.93, 0.95, 0.98], snow: 1, fall: ['snow', 0.7], area: [-176, -78, 176, 78], cell: 0.8, siren: { x: -10, y: 74, z: -26 },
   brief: 'A radar station nobody admits to is blinding rescue aircraft over three countries. Tonight it is to be sold. Its makers and its keeper are all on the saddle until the helicopter leaves.',
+  extra: ['Marshal Rusk dead before he boards', (g) => g.targets.some((s) => /Rusk/.test(s.target.name) && !s.alive && !s.driver), 500],
   targets: [{ who: 'hvt_scientist', name: 'Doctor Maren Holt', note: 'Designed the emitter. Works in the glass laboratory and walks over to the domes.' }, { who: 'hvt_engineer', name: 'Radek Ostrow', note: 'Keeps the station running. Dressed like the other workers: watch for the clipboard.' }, { who: 'hvt_general', name: 'Marshal Teodor Rusk', note: 'Sells what is not his to sell. The helicopter on the pad is waiting for him.' }],
   look: { sky: 'snow_field_puresky', turn: 0.6, sunColor: '#ffc98f', sunPower: 5.4, ambient: 0.62, skyPower: 0.95, fog: { color: '#9fbbdc', power: 0.78, sun: '#ffd9b0', sunPower: 0.5, density: 0.0009, falloff: 0.006, base: 50, max: 0.95 }, exposure: 0.76, sat: 1.24, contrast: 1.16, lift: [-0.002, 0.0, 0.006], gain: [1.0, 1.0, 1.04], heat: 0, bloom: 0.08 },
   air: { rho: 1.12, sound: 324, wind: [3.6, -1.4], gust: 1.2 }, sound: 'snow',
