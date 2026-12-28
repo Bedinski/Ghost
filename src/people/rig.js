@@ -6,6 +6,7 @@ import { Q, clamp } from '../core/util.js';
 const BASE = import.meta.env.BASE_URL;
 export const B = { hips: 0, spine1: 1, spine2: 2, chest: 3, neck: 4, head: 5, lSho: 6, lArm: 7, lFore: 8, lHand: 9, lFing: 10, rSho: 11, rArm: 12, rFore: 13, rHand: 14, rFing: 15, lLeg: 16, lShin: 17, lFoot: 18, lToe: 19, rLeg: 20, rShin: 21, rFoot: 22, rToe: 23 };
 export const NB = 24, PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 9, 3, 11, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22];
+const SWAP = [[6, 11], [7, 12], [8, 13], [9, 14], [10, 15], [16, 20], [17, 21], [18, 22], [19, 23]];
 const UPPER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], ARMS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 export const Moves = {
@@ -14,10 +15,11 @@ export const Moves = {
   has(n) { return !!this.clips[n]; },
   length(n) { return this.clips[n].frames / this.fps; },
   /** Writes the pose at time t into { root (3), q (24 x 4) } */
-  sample(n, t, out) {
+  sample(n, t, out, flip) {
     const c = this.clips[n], D = this.data, W = 3 + NB * 4; let f = t * this.fps, i, j; if (c.kind === 'once') { f = clamp(f, 0, c.frames - 1); i = Math.floor(f); j = Math.min(i + 1, c.frames - 1); } else { f = ((f % c.frames) + c.frames) % c.frames; i = Math.floor(f) % c.frames; j = (i + 1) % c.frames; }
     const w = f - Math.floor(f), a = c.at + i * W, b = c.at + j * W, r = out.root, q = out.q; for (let k = 0; k < 3; k++) r[k] = (D[a + k] * (1 - w) + D[b + k] * w) / 4000;
     for (let k = 0; k < NB; k++) { const o = k * 4, p = a + 3 + o, s = b + 3 + o; const dt = D[p] * D[s] + D[p + 1] * D[s + 1] + D[p + 2] * D[s + 2] + D[p + 3] * D[s + 3], u = dt < 0 ? -w : w, v = 1 - w; let x = D[p] * v + D[s] * u, y = D[p + 1] * v + D[s + 1] * u, z = D[p + 2] * v + D[s + 2] * u, e = D[p + 3] * v + D[s + 3] * u; const l = 1 / Math.sqrt(x * x + y * y + z * z + e * e); q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = e * l; }
+    if (flip) { r[0] = -r[0]; for (const [a, b] of SWAP) for (let k = 0; k < 4; k++) { const s = q[a * 4 + k]; q[a * 4 + k] = q[b * 4 + k]; q[b * 4 + k] = s; } for (let k = 0; k < NB; k++) { q[k * 4 + 1] = -q[k * 4 + 1]; q[k * 4 + 2] = -q[k * 4 + 2]; } } // left becomes right
     return out;
   },
 };
@@ -42,12 +44,12 @@ export class Body {
   }
   dispose() { this.tex.dispose(); }
 
-  play(name, { fade = 0.25, rate = 1, at = 0, sync = false } = {}) {
-    if (!Moves.has(name)) name = 'idle'; if (this.base.name === name) { this.base.rate = rate; return; } const c = Moves.clips[name], o = this.base, oc = Moves.clips[o.name]; let t = at; if (sync && c.kind === 'gait' && oc.kind === 'gait') t = ((o.t * Moves.fps / oc.frames) % 1) * c.frames / Moves.fps;
-    if (this.fade < 0.6 && this.old) this.freeze(fade); else this.old = o; this.fade = fade <= 0 ? 1 : 0; this.fadeRate = 1 / Math.max(0.01, fade); this.base = { name, t, rate };
+  play(name, { fade = 0.25, rate = 1, at = 0, sync = false, flip = false, again = false } = {}) {
+    if (!Moves.has(name)) name = 'idle'; if (this.base.name === name && !!this.base.flip === flip && !again) { this.base.rate = rate; return; } const c = Moves.clips[name], o = this.base, oc = Moves.clips[o.name]; let t = at; if (sync && c.kind === 'gait' && oc.kind === 'gait') t = ((o.t * Moves.fps / oc.frames) % 1) * c.frames / Moves.fps;
+    if (this.fade < 0.6 && this.old) this.freeze(fade); else this.old = o; this.fade = fade <= 0 ? 1 : 0; this.fadeRate = 1 / Math.max(0.01, fade); this.base = { name, t, rate, flip };
   }
   /** Something else for spine and arms (or arms alone) while the legs carry on. */
-  over(name, { fade = 0.25, rate = 1, arms = false, at = 0 } = {}) { this.upRate = 1 / Math.max(0.01, fade); if (!name) { this.upTo = 0; return; } if (!Moves.has(name)) return; if (!this.up || this.up.name !== name) this.up = { name, t: at, rate, arms }; this.up.arms = arms; this.up.rate = rate; this.upTo = 1; }
+  over(name, { fade = 0.25, rate = 1, arms = false, at = 0, flip = false } = {}) { this.upRate = 1 / Math.max(0.01, fade); if (!name) { this.upTo = 0; return; } if (!Moves.has(name)) return; if (!this.up || this.up.name !== name) this.up = { name, t: at, rate, arms, flip }; this.up.arms = arms; this.up.rate = rate; this.upTo = 1; }
   /** Ease out of whatever the body looks like this instant. */
   freeze(time = 0.3) { // the snapshot is kept in the body's own frame
     const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw), x = this.jp[0] - this.pos.x, y = this.jp[1] - this.pos.y, z = this.jp[2] - this.pos.z, k = this.fig.scale; this.from.root[0] = (x * c + z * s) / k; this.from.root[1] = (y - (this.fig.lift || 0)) / k; this.from.root[2] = (-x * s + z * c) / k; tq[0] = 0; tq[1] = Math.sin(-this.yaw / 2); tq[2] = 0; tq[3] = Math.cos(-this.yaw / 2); for (let i = 0; i < NB; i++) Q.mul(this.from.q, i * 4, tq, 0, this.jq, i * 4); this.fromW = 1; this.fromRate = 1 / Math.max(0.01, time); this.old = null; this.fade = 1;
@@ -59,9 +61,9 @@ export class Body {
 
   update(dt) {
     if (this.loose) { this.stepLoose(dt); return; }
-    const b = this.base, P = this.pose; b.t += dt * b.rate; Moves.sample(b.name, b.t, P);
-    if (this.old) { this.fade += dt * this.fadeRate; if (this.fade >= 1) this.old = null; else { this.old.t += dt * this.old.rate; Moves.sample(this.old.name, this.old.t, pa); const t = this.fade * this.fade * (3 - 2 * this.fade); blend(P, pa, P, t); } }
-    if (this.up) { this.upW = clamp(this.upW + Math.sign(this.upTo - this.upW) * dt * this.upRate); if (this.upW <= 0 && !this.upTo) this.up = null; else { this.up.t += dt * this.up.rate; Moves.sample(this.up.name, this.up.t, pb); const t = this.upW * this.upW * (3 - 2 * this.upW); this.levelled(P, pb, this.up.arms); blend(P, P, pb, t, this.up.arms ? ARMS : UPPER); } }
+    const b = this.base, P = this.pose; b.t += dt * b.rate; Moves.sample(b.name, b.t, P, b.flip);
+    if (this.old) { this.fade += dt * this.fadeRate; if (this.fade >= 1) this.old = null; else { this.old.t += dt * this.old.rate; Moves.sample(this.old.name, this.old.t, pa, this.old.flip); const t = this.fade * this.fade * (3 - 2 * this.fade); blend(P, pa, P, t); } }
+    if (this.up) { this.upW = clamp(this.upW + Math.sign(this.upTo - this.upW) * dt * this.upRate); if (this.upW <= 0 && !this.upTo) this.up = null; else { this.up.t += dt * this.up.rate; Moves.sample(this.up.name, this.up.t, pb, this.up.flip); const t = this.upW * this.upW * (3 - 2 * this.upW); this.levelled(P, pb, this.up.arms); blend(P, P, pb, t, this.up.arms ? ARMS : UPPER); } }
     if (this.fromW > 0) { this.fromW -= dt * this.fromRate; if (this.fromW > 0) { const t = this.fromW * this.fromW * (3 - 2 * this.fromW); blend(P, P, this.from, t); } }
     this.solve(dt);
   }
@@ -78,19 +80,20 @@ export class Body {
     // into the world
     const y0 = Math.sin(this.yaw / 2), w0 = Math.cos(this.yaw / 2), R = this.jq, S = this.fig.scale; tq[0] = this.lean[0]; tq[1] = 0; tq[2] = this.lean[1]; tq[3] = Math.sqrt(Math.max(0, 1 - tq[0] * tq[0] - tq[2] * tq[2])); tq[4] = 0; tq[5] = y0; tq[6] = 0; tq[7] = w0; Q.mul(d, 0, tq, 0, tq, 4); const f = Body.t5; f.set(d); for (let k = 0; k < NB; k++) Q.mul(R, k * 4, f, 0, q, k * 4);
     Q.rot(tv, 0, f, 0, P.root[0] * S, P.root[1] * S, P.root[2] * S); const p = this.jp; p[0] = this.pos.x + tv[0]; p[1] = this.pos.y + tv[1] + (this.fig.lift || 0); p[2] = this.pos.z + tv[2]; this.chain();
-    if (this.feet) this.plant(); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
+    if (this.feet) this.plant(); if (this.hook) this.hook(this); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
   }
   chain(from = 1) { const p = this.jp, R = this.jq, O = this.fig.off; for (let k = from; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; } }
   /** Bends a two-bone limb so that its end gets to a place. */
-  bendTo(a, b, c, tx, ty, tz, w = 1) {
+  bendTo(a, b, c, tx, ty, tz, w = 1, pole = null) {
     const p = this.jp, A = a * 3, Bk = b * 3, Ck = c * 3; if (w < 1) { tx = p[Ck] + (tx - p[Ck]) * w; ty = p[Ck + 1] + (ty - p[Ck + 1]) * w; tz = p[Ck + 2] + (tz - p[Ck + 2]) * w; } const ax = p[A], ay = p[A + 1], az = p[A + 2]; let bx = p[Bk] - ax, by = p[Bk + 1] - ay, bz = p[Bk + 2] - az; const cx = p[Ck] - p[Bk], cy = p[Ck + 1] - p[Bk + 1], cz = p[Ck + 2] - p[Bk + 2], l1 = Math.hypot(bx, by, bz), l2 = Math.hypot(cx, cy, cz);
-    let dx = tx - ax, dy = ty - ay, dz = tz - az, D = Math.hypot(dx, dy, dz) || 1e-4; const m = clamp(D, Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.002); dx /= D; dy /= D; dz /= D; const u = (l1 * l1 + m * m - l2 * l2) / (2 * m), h = Math.sqrt(Math.max(0, l1 * l1 - u * u)); const k = bx * dx + by * dy + bz * dz; let ex = bx - dx * k, ey = by - dy * k, ez = bz - dz * k, el = Math.hypot(ex, ey, ez); if (el < 1e-3) { ex = -dz; ey = -1; ez = dx; const kk = ex * dx + ey * dy + ez * dz; ex -= dx * kk; ey -= dy * kk; ez -= dz * kk; el = Math.hypot(ex, ey, ez) || 1; } ex /= el; ey /= el; ez /= el;
+    let dx = tx - ax, dy = ty - ay, dz = tz - az, D = Math.hypot(dx, dy, dz) || 1e-4; const m = clamp(D, Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.002); dx /= D; dy /= D; dz /= D; const u = (l1 * l1 + m * m - l2 * l2) / (2 * m), h = Math.sqrt(Math.max(0, l1 * l1 - u * u)); const k = bx * dx + by * dy + bz * dz; let ex = bx - dx * k, ey = by - dy * k, ez = bz - dz * k, el = Math.hypot(ex, ey, ez); if (pole && el > 1e-3) { const j = pole.x * dx + pole.y * dy + pole.z * dz; let qx = pole.x - dx * j, qy = pole.y - dy * j, qz = pole.z - dz * j; const ql = Math.hypot(qx, qy, qz) || 1; ex = ex / el * (1 - w) + qx / ql * w; ey = ey / el * (1 - w) + qy / ql * w; ez = ez / el * (1 - w) + qz / ql * w; el = Math.hypot(ex, ey, ez); } if (el < 1e-3) { ex = -dz; ey = -1; ez = dx; const kk = ex * dx + ey * dy + ez * dz; ex -= dx * kk; ey -= dy * kk; ez -= dz * kk; el = Math.hypot(ex, ey, ez) || 1; } ex /= el; ey /= el; ez /= el;
     const nx = dx * u + ex * h, ny = dy * u + ey * h, nz = dz * u + ez * h, d = Body.t4; Q.arc(d, 0, bx, by, bz, nx, ny, nz); this.turnBone(a, d); const ex2 = dx * m - nx, ey2 = dy * m - ny, ez2 = dz * m - nz; Q.arc(d, 0, cx, cy, cz, ex2, ey2, ez2); this.turnBone(b, d); p[Bk] = ax + nx; p[Bk + 1] = ay + ny; p[Bk + 2] = az + nz; p[Ck] = ax + dx * m; p[Ck + 1] = ay + dy * m; p[Ck + 2] = az + dz * m;
   }
   turnBone(k, d) { const t = Body.t5; Q.mul(t, 0, d, 0, this.jq, k * 4); const o = k * 4; this.jq[o] = t[0]; this.jq[o + 1] = t[1]; this.jq[o + 2] = t[2]; this.jq[o + 3] = t[3]; }
   after(k) { const p = this.jp, a = PARENT[k], O = this.fig.off; Q.rot(tv, 0, this.jq, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; }
   /** side 0 left, 1 right. r: { x, y, z, w, q? } the hand's joint goes there, turned like q */
-  grab(side, r) { const a = side ? B.rArm : B.lArm; if (this.gone[a + 1]) return; this.bendTo(a, a + 1, a + 2, r.x, r.y, r.z, r.w ?? 1); if (r.q) Q.nlerp(this.jq, (a + 2) * 4, this.jq, (a + 2) * 4, r.q, 0, r.w ?? 1); this.after(a + 3); }
+  grab(side, r) { const a = side ? B.rArm : B.lArm; if (this.gone[a + 1]) return; this.bendTo(a, a + 1, a + 2, r.x, r.y, r.z, r.w ?? 1, r.pole); if (r.q) { const J = this.jq, h = (a + 2) * 4, f = (a + 1) * 4, t = Body.t5; Q.nlerp(J, h, J, h, r.q, 0, r.w ?? 1); // the forearm turns along with the hand, or the wrist would wring like a cloth
+      t[0] = -J[f]; t[1] = -J[f + 1]; t[2] = -J[f + 2]; t[3] = J[f + 3]; Q.mul(t, 0, t, 0, J, h); const n = Math.hypot(t[0], t[3]) || 1, g = 2 * Math.atan2(t[0] / n, t[3] / n), k = (g > Math.PI ? g - 6.2832 : g < -Math.PI ? g + 6.2832 : g) * 0.3; t[0] = Math.sin(k); t[1] = t[2] = 0; t[3] = Math.cos(k); Q.mul(J, f, J, f, t, 0); } this.after(a + 3); }
   /** Feet follow the ground under them. this.feet(x, z, y) -> ground height */
   plant() {
     const p = this.jp, g0 = this.pos.y, L = B.lFoot * 3, R = B.rFoot * 3, a = clamp(this.feet(p[L], p[L + 2], g0) - g0, -0.55, 0.55), b = clamp(this.feet(p[R], p[R + 2], g0) - g0, -0.55, 0.55), low = Math.min(a, b, 0); if (Math.abs(a) < 0.012 && Math.abs(b) < 0.012) return; for (let k = 0; k < NB; k++) p[k * 3 + 1] += low; const la = p[L + 1] - low + a, lb = p[R + 1] - low + b;
@@ -121,7 +124,7 @@ export class Body {
   /** Push the loose body at a point of the world. */
   shove(x, y, z, dx, dy, dz, r = 0.35) { const L = this.loose; if (!L) return; L.still = false; L.calm = 0; for (let i = 0; i < NP; i++) { const a = L.x[i * 3] - x, b = L.x[i * 3 + 1] - y, c = L.x[i * 3 + 2] - z, w = Math.exp(-(a * a + b * b + c * c) / (r * r)) / PM[i] / 60; L.o[i * 3] -= dx * w; L.o[i * 3 + 1] -= dy * w; L.o[i * 3 + 2] -= dz * w; } }
   /** The body tries to take up a clip's pose where it lies. w: strength 0..1 */
-  strive(name, w, rate = 1) { const L = this.loose; if (!L) return; if (!name || !Moves.has(name)) { L.pull = null; return; } if (!L.pull || L.pull.name !== name) L.pull = { name, t: 0, rate, pose: makePose() }; L.pull.rate = rate; L.pullW = w; }
+  strive(name, w, rate = 1, flip = false) { const L = this.loose; if (!L) return; if (!name || !Moves.has(name)) { L.pull = null; return; } if (!L.pull || L.pull.name !== name) L.pull = { name, t: 0, rate, pose: makePose(), flip }; L.pull.rate = rate; L.pullW = w; }
   stepLoose(dt) {
     const L = this.loose; L.time += dt; if (L.still && !L.pull) return; L.acc = Math.min(L.acc + dt, 0.05); const h = 1 / 60; let moved = 0, stepped = false; if (L.pull) this.targets(L, dt);
     while (L.acc >= h) {
@@ -140,7 +143,7 @@ export class Body {
   }
   /** Where the pulled pose would put each particle, laid over the pelvis as it lies now. */
   targets(L, dt) {
-    const T = L.pull; T.t += dt * T.rate; Moves.sample(T.name, T.t, T.pose); const f = Body.f; frame(L.x, 0, 1, 14, f); const hx = (L.x[0] + L.x[3]) / 2, hy = (L.x[1] + L.x[4]) / 2, hz = (L.x[2] + L.x[5]) / 2; // heading: along the spine when lying, along the front when upright
+    const T = L.pull; T.t += dt * T.rate; Moves.sample(T.name, T.t, T.pose, T.flip); const f = Body.f; frame(L.x, 0, 1, 14, f); const hx = (L.x[0] + L.x[3]) / 2, hy = (L.x[1] + L.x[4]) / 2, hz = (L.x[2] + L.x[5]) / 2; // heading: along the spine when lying, along the front when upright
     const q = T.pose.q; const ub = Q.rot(tv, 0, q, 0, 0, 1, 0), cu = [tv[0], tv[1], tv[2]]; Q.rot(tv, 0, q, 0, 0, 0, 1); const cf = [tv[0], tv[1], tv[2]], lying = Math.abs(cu[1]) < 0.6; let ax, az, bx, bz; if (lying) { ax = f[3]; az = f[5]; bx = cu[0]; bz = cu[2]; } else { ax = f[6]; az = f[8]; bx = cf[0]; bz = cf[2]; if (Math.hypot(ax, az) < 0.3) { ax = f[3] * -Math.sign(f[7] || 1); az = f[5] * -Math.sign(f[7] || 1); } } void ub;
     const want = Math.atan2(ax, az) - Math.atan2(bx, bz); L.head = L.head === undefined ? want : L.head + Math.atan2(Math.sin(want - L.head), Math.cos(want - L.head)) * 0.05; const y0 = Math.sin(L.head / 2), w0 = Math.cos(L.head / 2), R = Body.tR, P = Body.tP, O = this.fig.off, S = this.fig.scale; tq[0] = 0; tq[1] = y0; tq[2] = 0; tq[3] = w0; for (let k = 0; k < NB; k++) Q.mul(R, k * 4, tq, 0, q, k * 4);
     const g = L.world(hx, hz, hy); P[0] = hx; P[1] = g + T.pose.root[1] * S + (this.fig.lift || 0); P[2] = hz; for (let k = 1; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); P[k * 3] = P[a * 3] + tv[0]; P[k * 3 + 1] = P[a * 3 + 1] + tv[1]; P[k * 3 + 2] = P[a * 3 + 2] + tv[2]; }
@@ -158,7 +161,7 @@ export class Body {
     this.skin(); this.pos.set(p[0], Math.min(p[1], L.world(p[0], p[2], p[1])), p[2]);
   }
   /** Back under control: the present shape eases into the clip. heading: which way the body faces */
-  gather(name, fade = 0.6, o = {}) { const f = Body.f, L = this.loose; if (!L) return; frame(L.x, 0, 1, 14, f); const lying = Math.abs(f[4]) < 0.6; this.yaw = o.yaw ?? (lying && o.alongSpine ? Math.atan2(f[3], f[5]) : lying ? Math.atan2(f[3], f[5]) + (f[7] > 0 ? Math.PI : 0) : Math.atan2(f[6], f[8])); this.pos.y = L.world(this.pos.x, this.pos.z, this.jp[1]); this.freeze(fade); this.loose = null; const n = Moves.has(name) ? name : 'idle'; this.base = { name: n, t: o.at || 0, rate: o.rate || 1 }; this.old = null; this.fade = 1; }
+  gather(name, fade = 0.6, o = {}) { const f = Body.f, L = this.loose; if (!L) return; frame(L.x, 0, 1, 14, f); const lying = Math.abs(f[4]) < 0.6; this.yaw = o.yaw ?? (lying && o.alongSpine ? Math.atan2(f[3], f[5]) : lying ? Math.atan2(f[3], f[5]) + (f[7] > 0 ? Math.PI : 0) : Math.atan2(f[6], f[8])); this.pos.y = L.world(this.pos.x, this.pos.z, this.jp[1]); this.freeze(fade); this.loose = null; const n = Moves.has(name) ? name : 'idle'; this.base = { name: n, t: o.at || 0, rate: o.rate || 1, flip: !!o.flip }; this.old = null; this.fade = 1; }
   /** Which way is the chest? 1: face up, -1: face down, 0: on the side or upright */
   facing() { Q.rot(tv, 0, this.jq, 12, 0, 0, 1); return tv[1] > 0.45 ? 1 : tv[1] < -0.45 ? -1 : 0; }
   remember(dt) { (this.lastJ ||= new Float32Array(NB * 3)).set(this.jp); this.lastDt = dt; }

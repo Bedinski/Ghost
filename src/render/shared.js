@@ -14,6 +14,7 @@ export const U = {
   uWind: { value: new THREE.Vector4(1, 0, 0.5, 0) }, // direction x z, strength, gust phase
   uWet: { value: 0 }, // rain: darker and shinier
   uSnow: { value: 0 }, // snow lying on what faces up
+  uHot: { value: 0 }, // thermal sight: everything shows how warm it is instead of its colour
   uNearFade: { value: new THREE.Vector4(0, 0, 0, 0) }, // camera position and radius in which plants dissolve
 };
 
@@ -48,6 +49,10 @@ C.fog_pars_fragment = /* glsl */`
   uniform sampler2D uShade;
   uniform vec4 uShadeBox;
   uniform float uTime;
+  uniform float uHot;
+  #ifndef HEAT
+    #define HEAT 0.0
+  #endif
   float airAmount( vec3 from, vec3 to ) {
     vec3 d = to - from; float l = length( d );
     float h0 = exp( - uFog.y * max( from.y - uFog.z, -40.0 ) ), dy = uFog.y * d.y;
@@ -67,7 +72,8 @@ C.fog_pars_fragment = /* glsl */`
 C.fog_fragment = /* glsl */`
 #ifdef USE_FOG
   { vec3 d = vWPos - cameraPosition; float a = airAmount( cameraPosition, vWPos );
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, airColour( normalize( d ) ), a ); }
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, airColour( normalize( d ) ), a );
+    if ( uHot > 0.5 ) gl_FragColor.rgb = vec3( HEAT * exp( - length( d ) * 0.00035 ) + min( 0.13, dot( gl_FragColor.rgb, vec3( 0.05 ) ) ) ); }
 #endif`;
 
 // One sun, three shadow maps: the first volume that holds the point answers. Lights 1 and 2 only carry a map.

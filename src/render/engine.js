@@ -23,8 +23,8 @@ export class Engine {
     const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2) * this.scale; this.renderer.setPixelRatio(1); this.renderer.setSize(Math.max(2, Math.round(w * d)), Math.max(2, Math.round(h * d)), false);
     this.renderer.domElement.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block'; const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.post.setSize(s.x, s.y); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
-  setQuality(q) { // low, medium, high
-    this.scale = q === 'low' ? 0.67 : q === 'medium' ? 0.85 : 1; this.post.samples = q === 'low' ? 2 : 4; this.post.useAO = q !== 'low'; this.quality = q; this.resize();
+  setQuality(q, k = 1) { // low, medium, high; k: share of the screen's own pixels
+    this.scale = k; this.post.samples = q === 'low' ? 2 : 4; this.post.useAO = q !== 'low'; this.quality = q; this.resize();
   }
 
   /** look: { sky, sunColor, sunPower, ambient, fog:{color,sun,density,falloff,base,max}, exposure, turn (radians), sunDir? } */

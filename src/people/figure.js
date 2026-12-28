@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { patch } from '../render/shared.js';
 import { texture } from '../world/surfaces.js';
-import { Body, Moves, NB, B } from './rig.js';
+import { Body, Moves, NB, B, PARENT } from './rig.js';
 import { clamp, rnd } from '../core/util.js';
 
 const BASE = import.meta.env.BASE_URL, figs = new Map();
@@ -19,9 +19,20 @@ export async function loadFigure(id) {
       const pos = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) pos[i] = info.lo[i % 3] + q[i] / 65535 * (info.hi[i % 3] - info.lo[i % 3]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(bi, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(bw, 4, true)); g.setAttribute('aCut', new THREE.BufferAttribute(cut, 2)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 3); F.lods.push(g);
     }
     // the clips were made for one body; find how high this one's hips must be so that its soles touch
-    F.lift = 0; const b = new Body(F); b.pos.set(0, 0, 0); b.update(0); F.lift = F.sole - Math.min(b.jp[B.lFoot * 3 + 1], b.jp[B.rFoot * 3 + 1]); b.dispose();
+    F.lift = 0; const b = new Body(F); b.pos.set(0, 0, 0); b.update(0); F.lift = F.sole - Math.min(b.jp[B.lFoot * 3 + 1], b.jp[B.rFoot * 3 + 1]); b.dispose(); F.relief = relief(F);
     F.maps = { map: texture(`people/${id}_c.webp`, true, false), normalMap: texture(`people/${id}_n.webp`, false, false), roughnessMap: texture(`people/${id}_r.webp`, false, false) }; for (const t of Object.values(F.maps)) t.flipY = false; F.cloth = await clothColour(id); return F;
   })(); figs.set(id, p); return p;
+}
+/** The shape of the trunk with everything worn on it, for whatever rests against it (a rifle stock, a sling): how far it stands out in front and behind over a grid across the chest, and a cloud of points about the right shoulder. In the chest's own frame, T-pose. */
+export const GRID = { n: 25, m: 33, x0: -0.36, y0: -0.56, d: 0.03 };
+function relief(F) {
+  const g = F.lods[0], a = g.attributes.position.array, bi = g.attributes.skinIndex.array, bw = g.attributes.skinWeight.array, J = new Float32Array(72), q = new THREE.Quaternion(), v = new THREE.Vector3(), front = new Float32Array(GRID.n * GRID.m).fill(-9), back = new Float32Array(GRID.n * GRID.m).fill(9), pts = [], seen = new Set(); for (let k = 1; k < 24; k++) for (let c = 0; c < 3; c++) J[k * 3 + c] = J[PARENT[k] * 3 + c] + F.off[k * 3 + c];
+  for (let n = 0; n < a.length / 3; n++) { let k = n * 4; for (let c = 1; c < 4; c++) if (bw[n * 4 + c] > bw[k]) k = n * 4 + c; const b = bi[k]; if (b > 7 && b !== 11 && b !== 12 && b !== 16 && b !== 20) continue; v.set(a[n * 3] - F.bind[b * 3], a[n * 3 + 1] - F.bind[b * 3 + 1], a[n * 3 + 2] - F.bind[b * 3 + 2]).applyQuaternion(q.set(F.align[b * 4], F.align[b * 4 + 1], F.align[b * 4 + 2], F.align[b * 4 + 3])); const lx = v.x, ly = v.y, lz = v.z; v.x += J[b * 3] - J[9]; v.y += J[b * 3 + 1] - J[10]; v.z += J[b * 3 + 2] - J[11];
+    if (b < 4 || b === 6 || b === 11 || ((b === 16 || b === 20) && ly > -0.14) || ((b === 7 || b === 12) && Math.abs(lx) < 0.05)) { const i = Math.round((v.x - GRID.x0) / GRID.d), j = Math.round((v.y - GRID.y0) / GRID.d); if (i >= 0 && j >= 0 && i < GRID.n && j < GRID.m) { const o = j * GRID.n + i; front[o] = Math.max(front[o], v.z); back[o] = Math.min(back[o], v.z); } }
+    if ([2, 3, 4, 11, 12].includes(b) && Math.hypot(v.x - (J[36] - J[9]), v.y - (J[37] - J[10]), v.z - (J[38] - J[11])) < 0.23) { const c = `${Math.round(v.x / 0.022)},${Math.round(v.y / 0.022)},${Math.round(v.z / 0.022)}`; if (!seen.has(c)) { seen.add(c); pts.push(b, lx, ly, lz); } } }
+  const wide = (a, f) => a.map((q, o) => { const i = o % GRID.n, j = (o - i) / GRID.n; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if (i + x >= 0 && i + x < GRID.n && j + y >= 0 && j + y < GRID.m) q = f(q, a[o + x + y * GRID.n]); return q; }); // a stock has width, and cloth moves
+  const calm = (a, z) => a.map((q, o) => { const i = o % GRID.n, j = (o - i) / GRID.n, l = []; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const w = i + x >= 0 && i + x < GRID.n && j + y >= 0 && j + y < GRID.m ? a[o + x + y * GRID.n] : z; if (w !== z) l.push(w); } if (l.length < 3) return z; l.sort((m, n) => m - n); return l[Math.floor((l.length - 1) * (z < 0 ? 0.6 : 0.4))]; }); // loose rags do not hold a rifle up
+  return { front: wide(calm(front, -9), Math.max), back: wide(calm(back, 9), Math.min), pts: Float32Array.from(pts) };
 }
 async function clothColour(id) { const i = new Image(); i.src = `${BASE}people/${id}_s.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, q = 0, b = 0; for (let k = 0; k < 256; k += 4) { r += d[k]; q += d[k + 1]; b += d[k + 2]; } return new THREE.Color(r / 16320, q / 16320, b / 16320).convertSRGBToLinear(); }
 
@@ -67,15 +78,21 @@ const F_MAP = /* glsl */`
     if ( uSplat > 0.0 ) { float n = gn( vBind * 23.0 ) * 0.7 + gn( vBind * 47.0 ) * 0.3; soak = max( soak, smoothstep( 1.0 - uSplat * 0.62, 1.015 - uSplat * 0.62, n + 0.12 ) ); }
     soak = max( soak, uSoak * smoothstep( 0.35, 0.65, gn( vBind * 6.0 ) + uSoak * 0.4 ) ); float keep = 1.0 - gFlesh; diffuseColor.rgb = mix( diffuseColor.rgb, fresh * ( 0.62 + 0.5 * lum ), soak * 0.94 * keep ); gBlood = max( gBlood, soak );
   }`;
-const F_ROUGH = 'roughnessFactor = mix( max( roughnessFactor, 0.5 ), 0.38, gBlood ); metalnessFactor *= 1.0 - max( gBlood, gFlesh );';
-const F_END = /* glsl */`{ float rm = pow( clamp( 1.0 - dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.2 ); vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); outgoingLight += ( uFogCol * 0.55 + directLight.color * 0.10 ) * rm * ( 0.35 + 0.65 * max( 0.0, dot( normal, up ) * 0.5 + 0.5 ) ) * ( 0.25 + diffuseColor.rgb ) * ( 1.0 - gFlesh ); }`;
+const F_ROUGH = 'roughnessFactor = mix( mix( max( roughnessFactor, 0.74 ), roughnessFactor, smoothstep( 0.4, 0.8, metalnessFactor ) ), 0.38, gBlood ); metalnessFactor *= 1.0 - max( gBlood, gFlesh );';
+const F_END = /* glsl */`{ // drawn light: a clear edge between lit and shaded, a warm rim to that edge, cool shade, and a bright outline from the sky
+    vec3 vd = normalize( vViewPosition ), sd = normalize( ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ), up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float nl = dot( normal, sd ), band = smoothstep( 0.02, 0.24, nl ) * 0.74 + 0.26 * clamp( nl, 0.0, 1.0 ), k = band / max( nl, 0.10 );
+    vec3 dd = reflectedLight.directDiffuse; outgoingLight += dd * ( clamp( k, 0.0, 4.0 ) - 1.0 ) * step( 0.0, nl ); float skin = smoothstep( 0.10, 0.20, diffuseColor.r - diffuseColor.b ) * smoothstep( 0.24, 0.40, diffuseColor.r ) * ( 1.0 - gBlood ); float warm = smoothstep( 0.0, 0.10, nl ) * smoothstep( 0.34, 0.12, nl ); outgoingLight += dd * warm * mix( vec3( 0.30, 0.12, 0.05 ), vec3( 0.80, 0.18, 0.06 ), skin );
+    outgoingLight *= mix( vec3( 1.0 ), vec3( 1.06, 0.97, 0.92 ), skin * 0.5 );
+    outgoingLight += reflectedLight.indirectDiffuse * vec3( -0.16, -0.10, 0.06 ) * ( 1.0 - band ); float g = clamp( vBind.y / 1.75, 0.0, 1.0 ); outgoingLight *= mix( 0.80, 1.08, g * g * ( 3.0 - 2.0 * g ) );
+    float rm = smoothstep( 0.52, 0.86, 1.0 - max( 0.0, dot( normal, vd ) ) ); outgoingLight += ( uFogCol * 0.50 + directLight.color * 0.12 * step( 0.0, nl ) ) * rm * ( 0.25 + 0.75 * smoothstep( -0.2, 0.8, dot( normal, up ) ) ) * ( 0.22 + diffuseColor.rgb ) * ( 1.0 - gFlesh );
+    if ( uXrayOn > 0.0 ) { float fr = 1.0 - abs( dot( normalize( vNormal ), vd ) ); outgoingLight = mix( outgoingLight, vec3( 0.010, 0.022, 0.032 ) + outgoingLight * 0.05 + vec3( 0.10, 0.30, 0.42 ) * pow( fr, 2.2 ), uXrayOn ); } }`;
 const F_NORM = 'if ( ! gl_FrontFacing ) normal = normalize( ( viewMatrix * vec4( gFn, 0.0 ) ).xyz ); else if ( dot( gFn, gFn ) > 0.0 ) normal = normalize( normal + ( viewMatrix * vec4( gFn, 0.0 ) ).xyz * 0.5 );';
 
 const depthPlain = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 export function wounds() { // the uniforms that belong to one person
   return { uCut: { value: [99, 99, 99, 99, 99, 99] }, uPiece: { value: new THREE.Vector4() }, uGouge: { value: Array.from({ length: MAXG }, () => new THREE.Vector4()) }, uGougeW: { value: Array.from({ length: MAXG }, () => new THREE.Vector4()) }, uGn: { value: 0 }, uTorn: { value: 0 }, uW: { value: Array.from({ length: MAXW }, () => new THREE.Vector4()) }, uWt: { value: Array.from({ length: MAXW }, () => new THREE.Vector4()) }, uWn: { value: 0 }, uSplat: { value: 0 }, uSoak: { value: 0 }, uXrayOn: { value: 0 }, uCapP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uCapN: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uCapX: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) } };
 }
-function skinMaterial(F, u) { return patch(new THREE.MeshStandardMaterial({ ...F.maps, metalnessMap: F.maps.roughnessMap, metalness: 0.6, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }), { key: 'person', uniforms: u, vHead: V_HEAD, vMain: V_MAIN, fHead: F_HEAD, fMap: F_MAP, fRough: F_ROUGH, fNormal: F_NORM, fEnd: F_END }); }
+function skinMaterial(F, u) { const m = new THREE.MeshStandardMaterial({ ...F.maps, metalnessMap: F.maps.roughnessMap, metalness: 0.6, roughness: 1, side: THREE.DoubleSide, envMapIntensity: 1 }); m.defines.HEAT = '( 0.62 + 0.3 * abs( normalize( vViewPosition ).z ) )'; return patch(m, { key: 'person', uniforms: u, vHead: V_HEAD, vMain: V_MAIN, fHead: F_HEAD, fMap: F_MAP, fRough: F_ROUGH, fNormal: F_NORM, fEnd: F_END }); }
 function skinDepth(u) { const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); d.onBeforeCompile = (s) => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + V_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V_MAIN); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + CUTS).replace('#include <map_fragment>', '#include <map_fragment>\nif ( missing() ) discard;'); }; d.customProgramCacheKey = () => 'personDepth'; return d; }
 
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), m0 = new THREE.Matrix4(), IDM = new THREE.Matrix4();

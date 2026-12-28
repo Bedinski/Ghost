@@ -1,0 +1,12 @@
+// Development only: aims exactly, so that shots can be checked. T.nest(i), T.at(point), T.bone(s, k), T.shoot(s, k)
+import { Bullet, zeroAngle } from './sim/ballistics.js'; import { V } from './core/util.js'; import { B } from './people/rig.js';
+const UP = V(0, 1, 0);
+export function tester(G) {
+  const T = { B, G, miss: null, log: [] }; Object.defineProperties(T, { g: { get: () => G.game }, P: { get: () => G.game.player } });
+  T.nest = (i = 0) => { const g = T.g, P = T.P, n = g.nests[i]; P.pos.set(n.x, n.y, n.z); P.setStance('prone'); const c = g.m.center || [0, 0]; P.yaw = Math.atan2(c[0] - n.x, c[1] - n.z); P.pitch = Math.atan2(g.land.height(...c) + 2 - n.y, Math.hypot(c[0] - n.x, c[1] - n.z)); P.heart = 62; return n.id; };
+  T.bone = (s, k) => s.body.at(typeof k === 'string' ? B[k] : k, V());
+  T.at = (pt) => { const g = T.g, P = T.P; for (let it = 0; it < 6; it++) { const d = P.dir(V()), p = P.eye(V()).addScaledVector(d, 0.35), up = zeroAngle(P.table, P.zero), r = V().crossVectors(d, UP).normalize(), u = V().crossVectors(r, d); p.addScaledVector(u, -0.055); d.addScaledVector(u, up).normalize(); const D = Math.hypot(pt.x - p.x, pt.z - p.z); if (it === 0) { P.yaw = Math.atan2(pt.x - p.x, pt.z - p.z); P.pitch = Math.atan2(pt.y - p.y, D); continue; } const b = new Bullet(P.gun, P.ammo, p, d, {}); for (let i = 0; i < 4000; i++) { b.accelerate(1 / 480, g.air); b.pos.addScaledVector(b.vel, 1 / 480); if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) >= D) break; } const m = V().subVectors(pt, b.pos), side = -(m.x * r.x + m.z * r.z); P.yaw += side / D; P.pitch += m.y / D; T.miss = [side, m.y, D, b.time]; } return T.miss; };
+  T.shoot = (s, k = 'chest', off = [0, 0, 0]) => { const P = T.P, pt = T.bone(s, k); pt.x += off[0]; pt.y += off[1]; pt.z += off[2]; T.at(pt); if (s.vel > 0.05) { pt.x += Math.sin(s.body.yaw) * s.vel * T.miss[3]; pt.z += Math.cos(s.body.yaw) * s.vel * T.miss[3]; T.at(pt); } P.scoped = 1; P.wantScope = true; P.cycle = 0; P.reloading = 0; if (!P.rounds) P.rounds = 5; P.fire(G.input); const f = T.g.kill.far; return JSON.stringify([s.id, s.state, T.miss[2].toFixed(0), T.g.kill.on, f && f.parts, f && f.limb]); };
+  T.stat = () => JSON.stringify([G.err, G.game && G.game.kill.on, G.game && G.game.stats, G.state, G.level]); T.shot = (n) => new Promise((ok) => { const E = G.E; requestAnimationFrame(() => E.canvas.toBlob((b) => fetch('/__shot/' + n, { method: 'POST', body: b }).then(() => ok(n)), 'image/png')); });
+  return T;
+}

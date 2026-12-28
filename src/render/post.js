@@ -68,9 +68,10 @@ void main() {
   col += texture2D( tBloom, uv ).rgb * uBloom; float raw = dot( col, lum3 );
   col *= uExposure;
   if ( uNight > 0.5 ) { float l = pow( raw * uExposure * 5.0, 0.7 ); col = vec3( 0.12, 0.95, 0.32 ) * l * ( 0.85 + 0.3 * hash( gl_FragCoord.xy + uTime ) ); }
-  col = agx( max( col, 0.0 ) );
+  if ( uThermal > 0.5 ) { float t = dist > 9e4 ? 0.02 : clamp( texture2D( tCol, uv ).r, 0.0, 1.2 ); t += ( hash( gl_FragCoord.xy + uTime ) - 0.5 ) * 0.035; col = mix( vec3( 0.015, 0.022, 0.03 ), vec3( 0.42, 0.46, 0.47 ), smoothstep( 0.0, 0.3, t ) ); col = mix( col, vec3( 1.0, 0.93, 0.78 ) * 1.05, smoothstep( 0.34, 0.85, t ) ); }
+  else col = agx( max( col, 0.0 ) );
   float l = dot( col, lum3 ); col = mix( vec3( l ), col, uSat ); col = ( col - 0.5 ) * uContrast + 0.5; col = col * uGain + uLift * ( 1.0 - col );
-  col = agxOut( max( col, 0.0 ) ); col = clamp( col, 0.0, 1.0 );
+  if ( uThermal < 0.5 ) col = agxOut( max( col, 0.0 ) ); col = clamp( col, 0.0, 1.0 );
   if ( uXray > 0.0 ) { float g = dot( col, lum3 ); col = mix( col, mix( col, vec3( g ) * vec3( 0.72, 0.9, 1.1 ), 0.35 ), uXray ); }
   if ( uScope.x > 0.0 ) { // the glass: dark at the rim, a soft crescent when the eye drifts, nothing but the tube outside
     vec2 e = sc - uScope.zw * 1.4; float shade = smoothstep( 1.02, 0.80, length( e ) / uScope.y ); float in_ = smoothstep( 1.0, 0.992, sr );
