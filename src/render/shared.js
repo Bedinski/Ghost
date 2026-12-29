@@ -15,6 +15,7 @@ export const U = {
   uWet: { value: 0 }, // rain: darker and shinier
   uProbe: { value: new THREE.CubeTexture() }, uProbeAt: { value: new THREE.Vector4() }, uProbeLo: { value: new THREE.Vector3() }, uProbeHi: { value: new THREE.Vector3() }, // what wet ground mirrors, see probe.js
   uSnow: { value: 0 }, // snow lying on what faces up
+  uRoomA: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uRoomB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, // under a roof: centre x z, half width and length; cos and sin of its turn, floor, ceiling
   uHot: { value: 0 }, // thermal sight: everything shows how warm it is instead of its colour
   uNearFade: { value: new THREE.Vector4(0, 0, 0, 0) }, // camera position and radius in which plants dissolve
 };
@@ -119,7 +120,7 @@ export function patch(mat, o = {}) {
     if (o.vMain) v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + o.vMain);
     if (o.vEnd) v = v.replace(/\}\s*$/, o.vEnd + '\n}');
     // the fog functions must be known before the lights use them
-    f = f.replace('#include <fog_pars_fragment>', '').replace('#include <common>', '#include <common>\n#include <fog_pars_fragment>\nuniform float uWet; uniform float uSnow;\n' + (o.fHead || ''));
+    f = f.replace('#include <fog_pars_fragment>', '').replace('#include <common>', '#include <common>\n#include <fog_pars_fragment>\nuniform float uWet; uniform float uSnow; uniform vec4 uRoomA[ 8 ], uRoomB[ 8 ];\n' + (o.fHead || ''));
     if (o.fStart) f = f.replace('#include <map_fragment>', o.fStart + '\n#include <map_fragment>');
     if (o.fMap) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.fMap);
     if (o.fRough) f = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + o.fRough);
@@ -138,9 +139,9 @@ export const WEATHER = {
   key: 'weather',
   fRough: /* glsl */`
     { vec3 nW = normalize( transformNormalByInverseViewMatrix( normalize( vNormal ), viewMatrix ) ); if ( ! gl_FrontFacing ) nW = - nW;
-      float up = smoothstep( 0.35, 0.8, nW.y );
-      if ( uWet > 0.0 ) { diffuseColor.rgb *= mix( 1.0, 0.62, uWet * ( 1.0 - metalnessFactor ) ); roughnessFactor = mix( roughnessFactor, roughnessFactor * mix( 0.55, 0.25, up ), uWet ); }
-      if ( uSnow > 0.0 ) { vec2 sp = vWPos.xz * 7.0, si = floor( sp ), sf = fract( sp ); sf = sf * sf * ( 3.0 - 2.0 * sf ); vec4 sh = fract( sin( vec4( dot( si, vec2( 12.9898, 78.233 ) ), dot( si + vec2( 1.0, 0.0 ), vec2( 12.9898, 78.233 ) ), dot( si + vec2( 0.0, 1.0 ), vec2( 12.9898, 78.233 ) ), dot( si + 1.0, vec2( 12.9898, 78.233 ) ) ) ) * 43758.5453 ); float n = mix( mix( sh.x, sh.y, sf.x ), mix( sh.z, sh.w, sf.x ), sf.y ); float s = uSnow * smoothstep( 0.45, 0.72, nW.y + ( n - 0.5 ) * 0.12 );
+      float up = smoothstep( 0.35, 0.8, nW.y ), dry = 0.0; if ( uSnow + uWet > 0.0 ) for ( int i = 0; i < 8; i ++ ) { vec4 a = uRoomA[ i ], b = uRoomB[ i ]; vec2 q = vWPos.xz - a.xy; q = vec2( q.x * b.x - q.y * b.y, q.x * b.y + q.y * b.x ); if ( abs( q.x ) < a.z && abs( q.y ) < a.w && vWPos.y > b.z && vWPos.y < b.w ) dry = 1.0; }
+      if ( uWet > 0.0 && dry < 0.5 ) { diffuseColor.rgb *= mix( 1.0, 0.62, uWet * ( 1.0 - metalnessFactor ) ); roughnessFactor = mix( roughnessFactor, roughnessFactor * mix( 0.55, 0.25, up ), uWet ); }
+      if ( uSnow > 0.0 && dry < 0.5 ) { vec2 sp = vWPos.xz * 7.0, si = floor( sp ), sf = fract( sp ); sf = sf * sf * ( 3.0 - 2.0 * sf ); vec4 sh = fract( sin( vec4( dot( si, vec2( 12.9898, 78.233 ) ), dot( si + vec2( 1.0, 0.0 ), vec2( 12.9898, 78.233 ) ), dot( si + vec2( 0.0, 1.0 ), vec2( 12.9898, 78.233 ) ), dot( si + 1.0, vec2( 12.9898, 78.233 ) ) ) ) * 43758.5453 ); float n = mix( mix( sh.x, sh.y, sf.x ), mix( sh.z, sh.w, sf.x ), sf.y ); float s = uSnow * smoothstep( 0.45, 0.72, nW.y + ( n - 0.5 ) * 0.12 );
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.82, 0.86, 0.92 ), s ); roughnessFactor = mix( roughnessFactor, 0.85, s ); metalnessFactor *= 1.0 - s; } }`,
 };
 

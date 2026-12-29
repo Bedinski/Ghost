@@ -56,6 +56,8 @@ export class Kit {
   constructor(world, scatter) { this.world = world; this.scatter = scatter; this.group = new THREE.Group(); this.batch = new Map(); this.inst = new Map(); this.things = new Map(); this.stack = [new THREE.Matrix4()]; this.rng = new Rng(77); this.glass = []; this.lights = []; }
   get top() { return this.stack[this.stack.length - 1]; }
   /** Everything built inside f stands at x, y, z turned by yaw. */
+  /** A roofed space around where we stand now: no snow lies in it and no rain falls on it. */
+  room(w, l, y0, y1) { const e = this.top.elements; (this.rooms ??= []).push([e[12], e[14], w / 2, l / 2, e[0], e[8], e[13] + y0, e[13] + y1]); }
   at(x, y, z, yaw, f) { const m = new THREE.Matrix4().makeRotationY(yaw || 0).setPosition(x, y, z).premultiply(this.top); this.stack.push(m); const r = f(this); this.stack.pop(); return r; }
   point(x, y, z) { return new THREE.Vector3(x, y, z).applyMatrix4(this.top); }
   yaw() { const e = this.top.elements; return Math.atan2(e[8], e[0]); }
