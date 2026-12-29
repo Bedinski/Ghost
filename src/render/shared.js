@@ -13,7 +13,7 @@ export const U = {
   uShadeBox: { value: new THREE.Vector4(0, 0, 1000, 1) }, // centre x z, size, softness in metres
   uWind: { value: new THREE.Vector4(1, 0, 0.5, 0) }, // direction x z, strength, gust phase
   uWet: { value: 0 }, // rain: darker and shinier
-  uProbe: { value: new THREE.CubeTexture() }, uProbeAt: { value: new THREE.Vector4() }, uProbeLo: { value: new THREE.Vector3() }, uProbeHi: { value: new THREE.Vector3() }, // what wet ground mirrors, see probe.js
+  uProbe: { value: new THREE.CubeTexture() }, uProbeAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uProbeLo: { value: new THREE.Vector3() }, uProbeHi: { value: new THREE.Vector3() }, // what wet ground mirrors, see probe.js
   uSnow: { value: 0 }, // snow lying on what faces up
   uRoomA: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uRoomB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, // under a roof: centre x z, half width and length; cos and sin of its turn, floor, ceiling
   uHot: { value: 0 }, // thermal sight: everything shows how warm it is instead of its colour

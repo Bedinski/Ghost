@@ -4,6 +4,8 @@ import { B, Moves } from './rig.js'; import { Person, Piece, LIMB } from './figu
 const GAIT = { walk: 1.31, walk_guard: 0.91, jog: 1.82, run: 3.88, run_scared: 2.62, crouch_walk: 0.84, crawl: 0.13, crawl_drag: 0.25, crawl_hands: 0.51, limp_l: 0.65, stagger: 0.3, hop: 0.88, carry: 0.97, drag: 0.82 };
 const v = V(), w = V(), u = V(), q = V();
 const TALKS = new Set(['talk_a', 'talk_b', 'command', 'radio', 'phone', 'laugh', 'sit_talk', 'alarm']);
+/** How a man on guard stands: [movement of the body, way to carry the rifle]. Nobody stands like his neighbour, or like himself a minute ago. */
+const STAND = [['guard', 'low'], ['guard', 'port'], ['idle', 'low'], ['idle', 'cradle'], ['idle', 'hang'], ['idle_b', 'low'], ['idle_b', 'hang'], ['idle_b', 'cradle'], ['guard', 'cradle'], ['idle_b', 'port']];
 export class Soldier {
   static mind = { dead: false, hurt: 0, talk: 0, shout: 0, squint: 0 };
   /** S: { id, who, at: [x, z], y, yaw, gun, plate, helmet, brave (0..1), aim (0..1), job: [...], target: {...}, group, post } */
@@ -30,11 +32,11 @@ export class Soldier {
       const most = this.vel > 2 ? 5.5 : 3.8, o = this.turnV || 0; this.turnV = damp(o, clamp(wrapPi(this.yawTo - b.yaw) * 4.5, -most, most), 12, dt); b.yaw += this.turnV * dt; if (dt > 0) { const vx = Math.sin(b.yaw) * this.vel, vz = Math.cos(b.yaw) * this.vel, ax = (vx - (this.lvx ?? vx)) / dt, az = (vz - (this.lvz ?? vz)) / dt; this.lvx = vx; this.lvz = vz; this.lax = damp(this.lax || 0, clamp(ax, -6, 6), 7, dt); this.laz = damp(this.laz || 0, clamp(az, -6, 6), 7, dt); b.lean[0] = clamp(this.laz * 0.024, -0.075, 0.075); b.lean[1] = clamp(-this.lax * 0.024, -0.075, 0.075); } } if (clip) { this.play(clip, { fade: 0.28, rate: clamp(this.vel / (GAIT[clip] * b.fig.scale), 0.55, 1.9), sync: true, flip }); this.moving = true; } else if (this.moving) { this.moving = false; if (!this.hurt) this.pose(); } b.speedNow = this.vel;
   }
   /** Standing still: what does he look like now? */
-  pose(n) { this.want = n || this.want || null; const k = n || (this.state === 'calm' ? this.doing || (this.armed && this.S.post ? 'guard' : 'idle') : this.stance || 'guard'); this.play(k, { fade: 0.35, at: rnd.range(0, 1.5), flip: this.flips && !['aim_stand', 'aim_kneel', 'prone', 'salute'].includes(k) && !FOR[k] }); }
+  pose(n) { this.want = n || this.want || null; const k = n || (this.state === 'calm' ? this.doing || (this.armed && this.S.post ? 'guard' : 'idle') : this.stance || 'guard'); if (this.hold) this.hold.stand = null; if (k === 'guard' && this.hold && this.state === 'calm' && !this.W.arm[0] && !this.W.arm[1]) { const [clip, style] = rnd.pick(STAND); this.hold.stand = clip; this.hold.style = style; this.standT = rnd.range(14, 34); this.play(clip, { fade: 0.6, at: rnd.range(0, 6), rate: rnd.range(0.85, 1.1) }); return; } this.play(k, { fade: 0.35, at: rnd.range(0, 1.5), flip: this.flips && !['aim_stand', 'aim_kneel', 'prone', 'salute'].includes(k) && !FOR[k] }); }
 
   // ---- the day's work ---------------------------------------------------------------------------------------------------------
   routine(dt) {
-    const J = this.S.job; if (!J || !J.length) { if (!this.doing) { this.doing = this.S.idle || (this.S.post ? 'guard' : 'idle'); this.pose(); this.prop(FOR[this.doing]); } this.glance(dt); return; } if (this.path) return; this.jobT -= dt; if (this.jobT > 0) { this.glance(dt); return; }
+    if (this.doing === 'guard' && this.hold && this.hold.stand && (this.standT -= dt) < 0) this.pose(); const J = this.S.job; if (!J || !J.length) { if (!this.doing) { this.doing = this.S.idle || (this.S.post ? 'guard' : 'idle'); this.pose(); this.prop(FOR[this.doing]); } this.glance(dt); return; } if (this.path) return; this.jobT -= dt; if (this.jobT > 0) { this.glance(dt); return; }
     const s = J[this.jobAt % J.length]; this.jobAt++; this.doing = null; const act = () => { this.doing = s.do || (this.S.post ? 'guard' : 'idle'); if (s.yaw !== undefined) this.yawTo = s.yaw; else if (s.face) this.yawTo = Math.atan2(s.face[0] - this.pos.x, s.face[1] - this.pos.z); this.pose(); const t = s.t || [6, 14]; this.jobT = rnd.range(t[0], t[1]); this.prop(s.with || FOR[this.doing]); if (s.f) s.f(this); }; if (s.go) { this.prop(s.how === 'carry' ? 'crate' : null); this.goTo(s.go[0], s.go[1], s.how || 'walk', act); this.jobT = 0.01; } else act();
   }
   /** Something for the hands, or empty hands again. */

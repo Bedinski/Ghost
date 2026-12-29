@@ -95,8 +95,8 @@ export class Post {
     this.up = new Pass(UP, { tIn: u(null), tAdd: u(null), uPx: u(new THREE.Vector2()), uK: u(1) });
     this.final = new Pass(FINAL, {
       tCol: u(null), tDepth: u(null), tAO: u(null), tBloom: u(null), uRes: u(new THREE.Vector2()), uTime: u(0), uExposure: u(1), uBloom: u(0.05), uAO: u(0.9), uGrain: u(0.012), uVignette: u(0.35), uSat: u(1.12), uContrast: u(1.06),
-      uHurt: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uInk: u(0.42), uInkK: u(1), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
-      uInvProj: u(new THREE.Matrix4()), uScope: u(new THREE.Vector4(0, 0.94, 0, 0)), uShock: u(new THREE.Vector4()), uBlur: u(0),
+      uHurt: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uInk: u(0), uInkK: u(1), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
+      uInvProj: u(new THREE.Matrix4()), uScope: u(new THREE.Vector4(0, 0.94, 0, 0)), uShock: u(new THREE.Vector4(0, 0, 0, 0)), uBlur: u(0),
     }, D);
     this.u = this.final.u; this.useAO = true; this.samples = 4;
   }

@@ -75,12 +75,12 @@ export function tent(K, x, y, z, yaw, w = 5, l = 9, o = {}) {
     K.tube('steel', 0, 0, l / 2 - 0.1, 0.03, top, { solid: false, seg: 6 }); K.tube('steel', 0, 0, -l / 2 + 0.1, 0.03, top, { solid: false, seg: 6 }); K.tube('steel', 0, top - 0.02, -l / 2 - 0.3, 0.028, l + 0.6, { pitch: H, seg: 6, solid: false }); K.box('planks', 0, 0, 0, w - 0.2, 0.05, l - 0.2, { solid: false });
   });
 }
-function gable(K, mat, x, y, z, w, h) { const s = surface(mat); if (!K.batch.has(mat)) K.batch.set(mat, { pos: [], nor: [], uv: [], idx: [] }); const b = K.batch.get(mat); for (const e of [1, -1]) { const i = b.pos.length / 3, n = new THREE.Vector3(0, 0, e).transformDirection(K.top); for (const [px, py] of e > 0 ? [[-w / 2, 0], [w / 2, 0], [0, h]] : [[w / 2, 0], [-w / 2, 0], [0, h]]) { const p = new THREE.Vector3(x + px, y + py, z + e * 0.004).applyMatrix4(K.top); b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.uv.push(px / s.tile, py / s.tile); } b.idx.push(i, i + 1, i + 2); } }
+function gable(K, mat, x, y, z, w, h) { const s = surface(mat); const b = K.bin(mat); for (const e of [1, -1]) { const i = b.pos.length / 3, n = new THREE.Vector3(0, 0, e).transformDirection(K.top); for (const [px, py] of e > 0 ? [[-w / 2, 0], [w / 2, 0], [0, h]] : [[w / 2, 0], [-w / 2, 0], [0, h]]) { const p = new THREE.Vector3(x + px, y + py, z + e * 0.004).applyMatrix4(K.top); b.pos.push(p.x, p.y, p.z); b.nor.push(n.x, n.y, n.z); b.uv.push(px / s.tile, py / s.tile); b.edge.push(0, 0, 0, 0); } b.idx.push(i, i + 1, i + 2); } }
 export { gable };
 
 /** Guard tower. Returns the place a guard stands. */
 export function tower(K, x, y, z, yaw, h = 6, o = {}) {
-  const leg = o.leg || 'roughwood', plank = o.plank || 'planks', w = 2.8, roof = o.roof || 'rust'; return K.at(x, y, z, yaw, () => {
+  const leg = o.leg || 'roughwood', plank = o.plank || 'planks', w = 2.8, roof = o.roof || 'tin'; return K.at(x, y, z, yaw, () => {
     for (const a of [-1, 1]) for (const b of [-1, 1]) { K.box(leg, a * w / 2, -0.4, b * w / 2, 0.16, h + 2.7, 0.16); }
     for (let k = 0; k < Math.floor(h / 2.6); k++) { const yy = k * 2.6 + 0.2, d = Math.hypot(w, 2.4), an = Math.atan2(2.4, w); for (const s of [-1, 1]) { K.box(leg, 0, yy + 1.15, s * w / 2, d, 0.09, 0.05, { roll: k % 2 ? an : -an, nav: false }); K.box(leg, s * w / 2, yy + 1.15, 0, 0.05, 0.09, d, { pitch: k % 2 ? an : -an, nav: false }); } }
     K.box(plank, 0, h, 0, w + 0.5, 0.08, w + 0.5, { nav: false }); for (const s of [-1, 1]) { K.box(plank, 0, h + 0.08, s * (w / 2 + 0.12), w + 0.5, 0.95, 0.05, { nav: false }); K.box(plank, s * (w / 2 + 0.12), h + 0.08, 0, 0.05, 0.95, w + 0.5, { nav: false }); }
@@ -91,9 +91,17 @@ export function tower(K, x, y, z, yaw, h = 6, o = {}) {
 }
 /** Shipping container; ribs down its sides. open: doors ajar */
 export function container(K, x, y, z, yaw, mat = 'rust', o = {}) {
-  const L = o.l || 6.06, W = 2.44, H = 2.59, T = 0.05; return K.at(x, y, z, yaw, () => {
-    K.box(mat, 0, 0.0, 0, L, 0.15, W, { matter: 'sheet', thick: 4 }); K.box(mat, 0, H - T, 0, L, T, W, { thick: 2 }); for (const s of [-1, 1]) { K.box(mat, 0, 0.15, s * (W / 2 - 0.03), L, H - 0.2, T, { thick: 2 }); for (let i = 0; i < L / 0.28; i++) K.box(mat, -L / 2 + 0.2 + i * 0.28, 0.2, s * (W / 2 + 0.005), 0.13, H - 0.36, 0.045, { solid: false }); for (const e of [-1, 1]) { K.box(mat, e * (L / 2 - 0.05), 0, s * (W / 2 - 0.02), 0.14, H, 0.14, { solid: false }); K.box(mat, 0, e > 0 ? H - 0.12 : 0, s * (W / 2 - 0.01), L, 0.13, 0.1, { solid: false }); } } K.box(mat, -L / 2 + 0.03, 0.1, 0, T, H - 0.15, W, { thick: 2 });
-    if (o.open) for (const s of [-1, 1]) K.at(L / 2, 0.1, s * (W / 2), s * 1.9 + (s > 0 ? Math.PI : 0), () => K.box(mat, 0.6, 0, 0, 1.2, H - 0.15, T, { thick: 2 })); else { K.box(mat, L / 2 - 0.03, 0.1, 0, T, H - 0.15, W, { thick: 2 }); for (const q of [-0.9, -0.35, 0.35, 0.9]) K.tube('steel', L / 2 + 0.05, 0.1, q, 0.025, H - 0.2, { solid: false, seg: 6 }); }
+  mat = BOX[mat] || mat; const L = o.l || 6.06, W = 2.44, H = 2.59, T = 0.05, F = mat.replace('box', 'frame'), N = { solid: false }; return K.at(x, y, z, yaw, () => {
+    K.box(F, 0, 0.12, 0, L - 0.05, 0.05, W - 0.05, { matter: 'sheet', thick: 4 }); K.box(mat, 0, H - T - 0.03, 0, L - 0.1, T, W - 0.1, { thick: 2 });
+    for (const s of [-1, 1]) {
+      K.box(mat, 0, 0.15, s * (W / 2 - 0.05), L - 0.2, H - 0.27, T, { thick: 2 }); K.box(F, 0, H - 0.09, s * (W / 2 - 0.03), L, 0.09, 0.06, N);
+      for (const e of [-1, 1]) K.box(F, e * L / 4 + e * 0.35, 0, s * (W / 2 - 0.03), L / 2 - 0.7, 0.16, 0.06, N); K.box(F, 0, 0.04, s * (W / 2 - 0.03), 0.9, 0.12, 0.055, N); for (const e of [-1, 1]) K.box('black', e * 0.62, 0.02, s * (W / 2 - 0.05), 0.36, 0.115, 0.05, N); // rails with pockets for the fork
+      for (const e of [-1, 1]) { K.box(F, e * (L / 2 - 0.06), 0.11, s * (W / 2 - 0.07), 0.12, H - 0.22, 0.14, N); for (const q of [0, H - 0.118]) { K.box(F, e * (L / 2 - 0.085), q, s * (W / 2 - 0.08), 0.18, 0.118, 0.164, N); K.box('black', e * (L / 2 + 0.0055), q + 0.028, s * (W / 2 - 0.08), 0.002, 0.062, 0.085, N); K.box('black', e * (L / 2 - 0.085), q + 0.028, s * (W / 2 + 0.0025), 0.1, 0.062, 0.002, N); } }
+    }
+    K.box(mat, -L / 2 + 0.06, 0.15, 0, T, H - 0.27, W - 0.26, { thick: 2 }); for (const e of [-1, 1]) for (const q of [0.01, H - 0.12]) K.box(F, e * (L / 2 - 0.05), q, 0, 0.1, 0.11, W - 0.3, N);
+    const door = (s, z0) => { K.box(F, 0, 0, z0, 0.045, H - 0.3, 1.08, { thick: 2 }); for (const h of [0.03, 0.62, 1.22, 1.82]) K.box(F, 0.028, h, z0, 0.02, 0.44, 0.94, N); for (const q of [-0.27, 0.27]) { K.tube('steel', 0.075, -0.05, z0 + q, 0.018, H - 0.2, { solid: false, seg: 8 }); for (const h of [0.1, 0.85, 1.55, H - 0.45]) K.box('steel', 0.055, h, z0 + q, 0.05, 0.07, 0.1, N); K.box('steel', 0.10, 0.98, z0 + q - s * 0.13, 0.02, 0.035, 0.34, N); } for (const h of [0.2, 0.8, 1.45, 2.05]) K.box('steel', 0.02, h, z0 + s * 0.53, 0.07, 0.12, 0.05, N); };
+    if (o.open) for (const s of [-1, 1]) K.at(L / 2 - 0.02, 0.13, s * (W / 2 - 0.1), -s * 1.95, () => door(s, -s * 0.56)); else for (const s of [-1, 1]) K.at(L / 2 - 0.05, 0.13, 0, 0, () => door(s, s * 0.555));
+    if (o.open) K.box('planks', 0, 0.165, 0, L - 0.2, 0.02, W - 0.2, N);
   });
 }
 /** Mud or block house with a flat roof. o: { w, l, h, floors, doors:[side,at], windows, mat, floor, parapet } sides: 0 +z, 1 +x, 2 -z, 3 -x */
@@ -106,7 +114,8 @@ export function house(K, x, y, z, yaw, o) {
     const top = 0.05 + floors * (h + 0.22); if (parapet) for (let s = 0; s < 4; s++) side(s, 0, (q) => K.wall(mat, q[0], q[1], q[2], q[3], top, parapet, th * 0.8, [], { nav: false })); return { top: K.point(0, top, 0).y };
   });
 }
-export function shed(K, x, y, z, yaw, w, l, h, roof = 'rust', post = 'steel') { K.at(x, y, z, yaw, () => { for (let i = 0; i <= Math.round(l / 4); i++) for (const s of [-1, 1]) K.tube(post, s * w / 2, -0.3, -l / 2 + i * l / Math.round(l / 4), 0.07, h + 0.3 + (s > 0 ? 0.5 : 0), { seg: 8 }); K.box(roof, 0, h + 0.25, 0, Math.hypot(w + 1, 0.55), 0.05, l + 1, { roll: Math.atan2(0.5, w), thick: 2, nav: false }); for (let i = 0; i <= Math.round(l / 4); i++) K.box(post, 0, h + 0.12, -l / 2 + i * l / Math.round(l / 4), w + 0.4, 0.1, 0.06, { roll: Math.atan2(0.5, w), solid: false }); }); }
+const TIN = { rust: 'tin', greenmetal: 'tingreen' }, BOX = { rust: 'boxred', greenmetal: 'boxgreen', painttan: 'boxtan', paintgrey: 'boxgrey' };
+export function shed(K, x, y, z, yaw, w, l, h, roof = 'rust', post = 'steel') { roof = TIN[roof] || roof; K.at(x, y, z, yaw, () => { for (let i = 0; i <= Math.round(l / 4); i++) for (const s of [-1, 1]) K.tube(post, s * w / 2, -0.3, -l / 2 + i * l / Math.round(l / 4), 0.07, h + 0.3 + (s > 0 ? 0.5 : 0), { seg: 8 }); K.box(roof, 0, h + 0.25, 0, Math.hypot(w + 1, 0.55), 0.05, l + 1, { roll: Math.atan2(0.5, w), thick: 2, nav: false }); for (let i = 0; i <= Math.round(l / 4); i++) K.box(post, 0, h + 0.12, -l / 2 + i * l / Math.round(l / 4), w + 0.4, 0.1, 0.06, { roll: Math.atan2(0.5, w), solid: false }); }); }
 /** A fuel tank lying on its cradles, axis along x: domed ends, hoops, manhole, ladder, valve and pipe. */
 export function tank(K, x, y, z, yaw, r, l, mat = 'paintwhite', o = {}) {
   K.at(x, y, z, yaw, () => {

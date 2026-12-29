@@ -127,7 +127,7 @@ export class Terrain {
     const mat = this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key: 'land', uniforms: u, vHead, vMain, vNormal: 'objectNormal = vec3( 0.0, 1.0, 0.0 );', fHead, fMap, edit: (s) => { mirror(s, 'gN'); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float k = smoothstep( 0.25, 0.6, material.roughness ); material.specularF90 *= mix( 1.0, 0.10, k ); }'); }, // rough ground shades itself: no glare against the light
       fRough: 'roughnessFactor = clamp( mix( mix( gR, 0.86 + gR * 0.14, smoothstep( 0.08, 0.22, gR ) ), clamp( gR * 0.95 - 0.06, 0.05, 0.5 ), uProbeAt.w ), 0.03, 1.0 );', fNormal: 'normal = normalize( ( viewMatrix * vec4( gN, 0.0 ) ).xyz );',
-      fEnd: 'reflectedLight.directSpecular *= mix( 1.0, 0.3, smoothstep( 0.25, 0.6, roughnessFactor ) ); reflectedLight.indirectDiffuse *= gO; outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular * gO;',
+      fEnd: 'reflectedLight.directSpecular *= mix( 1.0, 0.3, smoothstep( 0.25, 0.6, roughnessFactor ) ); reflectedLight.indirectDiffuse *= gO; outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular * gO * mix( 1.0, 0.3, smoothstep( 0.25, 0.6, roughnessFactor ) );',
     });
     this.shaderParts = { vHead, vMain, fHead, fMap }; return mat;
   }
