@@ -113,7 +113,7 @@ export class Body {
     // into the world
     const y0 = Math.sin(this.yaw / 2), w0 = Math.cos(this.yaw / 2), R = this.jq, S = this.fig.scale; tq[0] = this.lean[0]; tq[1] = 0; tq[2] = this.lean[1]; tq[3] = Math.sqrt(Math.max(0, 1 - tq[0] * tq[0] - tq[2] * tq[2])); tq[4] = 0; tq[5] = y0; tq[6] = 0; tq[7] = w0; Q.mul(d, 0, tq, 0, tq, 4); const f = Body.t5; f.set(d); for (let k = 0; k < NB; k++) Q.mul(R, k * 4, f, 0, q, k * 4);
     Q.rot(tv, 0, f, 0, P.root[0] * S, P.root[1] * S, P.root[2] * S); const p = this.jp; p[0] = this.pos.x + tv[0]; p[1] = this.pos.y + tv[1] + (this.fig.lift || 0); p[2] = this.pos.z + tv[2]; this.chain();
-    if (this.feet) { if (this.lying) { this.drape(); this.soles = null; } else this.plant(dt); } if (this.hook) this.hook(this); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
+    if (this.feet) { if (this.lying) { this.drape(); this.soles = null; } else this.plant(dt); } if (this.hook) this.hook(this); if (this.busy) this.busy.lead(this, dt); if (this.reach[0]) this.grab(0, this.reach[0]); if (this.reach[1]) this.grab(1, this.reach[1]); this.skin();
   }
   chain(from = 1) { const p = this.jp, R = this.jq, O = this.fig.off; for (let k = from; k < NB; k++) { const a = PARENT[k]; Q.rot(tv, 0, R, a * 4, O[k * 3], O[k * 3 + 1], O[k * 3 + 2]); p[k * 3] = p[a * 3] + tv[0]; p[k * 3 + 1] = p[a * 3 + 1] + tv[1]; p[k * 3 + 2] = p[a * 3 + 2] + tv[2]; } }
   /** Bends a two-bone limb so that its end gets to a place. */

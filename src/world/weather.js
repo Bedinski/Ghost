@@ -47,6 +47,19 @@ export function water(land, level, area, { color = '#3a4430', shallow = '#6d6a4a
   const w = new THREE.Mesh(g, m); w.receiveShadow = true; w.raycast = () => {}; w.renderOrder = 2; g.computeBoundingSphere(); return w;
 }
 
+/** Water in a round basin, moved by what falls into it. */
+export function basin(x, y, z, r, o = {}) {
+  const w = water({ height: () => y - 1.3 }, y, [x - 1, z - 1, x + 1, z + 1], { color: '#0c2c33', shallow: '#123c43', flow: [0.25, 0.18], rough: 0.05, rain: 1, ...o }), g = new THREE.CircleGeometry(r, 72); g.rotateX(-Math.PI / 2); g.translate(x, y, z); g.setAttribute('aDeep', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1.3), 1)); w.geometry.dispose(); w.geometry = g; w.material.emissive.set(o.glow || '#000000'); w.material.emissiveIntensity = o.power ?? 0.2; g.computeBoundingSphere(); return w;
+}
+/** Water running over the lip of a bowl, all the way round. */
+export function curtain(x, z, r0, y0, r1, y1, { color = '#bfe6ee', power = 0.35 } = {}) {
+  const n = 72, m = 10, P = [], Q = [], I = []; for (let j = 0; j <= m; j++) { const t = j / m, r = r0 + (r1 - r0) * Math.sqrt(t), y = y0 + (y1 - y0) * t; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; P.push(x + Math.cos(a) * r, y, z + Math.sin(a) * r); Q.push(i / n, t); if (i < n && j < m) { const k = j * (n + 1) + i; I.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Q, 2)); g.setIndex(I);
+  const w = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: U.uTime, uC: { value: new THREE.Color(color).multiplyScalar(power) }, uLong: { value: r0 * 6.28 }, uTall: { value: Math.abs(y0 - y1) } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    fragmentShader: `uniform float uTime, uLong, uTall; uniform vec3 uC; varying vec2 vUv; float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); } float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+      void main() { float t = vUv.y, s = vUv.x * uLong, y = sqrt( t ) * uTall; float strand = n( vec2( s * 5.0, y * 0.5 - uTime * 0.7 ) ), fine = n( vec2( s * 21.0, y * 2.2 - uTime * 5.5 ) ), drops = n( vec2( s * 34.0, y * 11.0 - uTime * 14.0 ) ); float a = smoothstep( 0.30 + 0.28 * t, 0.78, strand ) * ( 0.35 + 0.65 * fine ) * mix( 1.0, smoothstep( 0.35, 0.8, drops ), t * 0.8 ); gl_FragColor = vec4( uC * ( 0.7 + 0.8 * fine ), a * 0.62 ); }` })); w.raycast = () => {}; w.renderOrder = 3; return w;
+}
+
 /** Light that street lamps throw on the ground and into the rain, without costing a light each. list: [[x, y of the ground, z, height of the lamp]] */
 export function pools(list, { color = '#ffc98a', r = 7, power = 0.5 } = {}) {
   const P = [], Q = [], I = []; const quad = (a, b, c, d, k) => { const i = P.length / 3; for (const v of [a, b, c, d]) P.push(...v); Q.push(-1, -1, k, 1, -1, k, 1, 1, k, -1, 1, k); I.push(i, i + 1, i + 2, i, i + 2, i + 3); };

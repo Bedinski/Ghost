@@ -169,7 +169,7 @@ export function leafy(p, { sway = 1, high = 1, flutter = 1, through = 0.7, snow 
   patch(m, {
     key: 'leafy' + (p.alphaMap ? 'A' : '') + (round ? 'R' : '') + (cut ? 'C' : '') + snow, uniforms: { ...u, uSnowy: { value: snow } }, vHead: vHead + '\nattribute float aOcc; varying vec2 vLeaf;', vMain: vMain.replace('vec3 base = vec3( 0.0 );', 'vec3 base = vec3( 0.0 ); vLeaf.x = aOcc;').replace(/\}$/, 'vLeaf.y = fract( sin( dot( floor( base.xz * 3.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }'),
     fHead: 'uniform float uThrough, uVary; uniform vec4 uNearFade; uniform float uSnowy; varying vec2 vLeaf;',
-    fMap: /* glsl */`diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.20, 0.25, 0.24 ), vLeaf.x ); diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.70, 0.84, 0.88 ), vec3( 1.32, 1.14, 0.70 ), vLeaf.y ) * ( 0.86 + 0.28 * fract( vLeaf.y * 7.31 ) ), uVary );
+    fMap: /* glsl */`diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.20, 0.25, 0.24 ), vLeaf.x ); diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.74, 0.86, 0.70 ), vec3( 1.32, 1.14, 0.70 ), vLeaf.y ) * ( 0.86 + 0.28 * fract( vLeaf.y * 7.31 ) ), uVary );
     { float nd = distance( vWPos, uNearFade.xyz ); if ( nd < uNearFade.w ) { float k = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( k > nd / uNearFade.w ) discard; } }`,
     fNormal: (round ? 'normal *= faceDirection;' : '') + /* glsl */`
       if ( uSnowy > 0.0 ) { vec3 nW = normalize( transformNormalByInverseViewMatrix( normal, viewMatrix ) ); float s = uSnowy * smoothstep( 0.1, 0.55, abs( nW.y ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.80, 0.84, 0.9 ), s ); }`,
