@@ -1,0 +1,3 @@
+// One firing position from start to finish: the walk there, then the bot plays from it. The result lands in window.res.
+export function tour(G, T, nest, wall = 20000) { window.res = null; (async () => { await (await import('./look.js')).ready(); const w = await (await import('./walk.js')).walk(G, nest), seen = T.g.stats.spotted, p = wall ? await (await import('./playbot.js')).play(T, nest, { max: 80, wall }) : ''; return `${w} spotted ${seen}\n${p}${JSON.stringify(G.err)}`; })().then((r) => { window.res = r; }, (e) => { window.res = 'ERR ' + e.stack; }); return 'started'; }
+export async function result(s = 55) { for (let n = 0; !window.res && n < s * 10; n++) await new Promise((k) => setTimeout(k, 100)); return window.res; }

@@ -37,7 +37,7 @@ export const jungle = {
   brief: 'A nerve agent is being cooked in the rainforest, under the protection of an army that no longer answers to anyone. The boats leave tonight. The people who know how to make it must not.',
   extra: ['Two dead with one shot', (g) => g.stats.double > 0, 500],
   targets: [{ who: 'hvt_chemist', name: 'Doctor Emeric Vale', note: 'The chemist. Hardly ever leaves the laboratory, and never takes off the mask.' }, { who: 'hvt_salas', name: 'Colonel Iker Salas', note: 'Commands the camp. Walks from the big hut to the landing and back.' }, { who: 'hvt_dealer', name: 'Anselm Dray', note: 'Lucan Dray’s brother, here to see what the money bought. Waits by the boats.' }],
-  look: { sky: 'kloofendal_28d_misty_puresky', turn: 2.5, sunColor: '#ffe6b8', sunPower: 4.2, ambient: 0.62, skyPower: 0.8, fog: { color: '#a0ab93', power: 0.56, sun: '#ffdf9c', sunPower: 0.36, density: 0.0011, falloff: 0.016, base: 6, max: 0.93 }, exposure: 1.02, sat: 1.24, contrast: 1.15, lift: [0.0, 0.004, 0.002], gain: [1.05, 1.02, 0.9], heat: 0.15, bloom: 0.07, haze: 0.8 },
+  look: { sky: 'kloofendal_28d_misty_puresky', turn: 2.5, sunColor: '#ffe6b8', sunPower: 4.2, ambient: 0.62, skyPower: 0.8, fog: { color: '#a0ab93', power: 0.56, sun: '#ffdf9c', sunPower: 0.36, density: 0.0011, falloff: 0.016, base: 6, max: 0.93 }, exposure: 1.02, sat: 1.24, contrast: 1.15, lift: [0.0, 0.004, 0.002], gain: [1.05, 1.02, 0.9], bloom: 0.07, haze: 0.8 },
   air: { rho: 1.17, sound: 346, wind: [0.9, 0.5], gust: 0.6 }, sound: 'jungle',
   terrain: {
     size: 940, far: 5000, wild: wild(nests, C, [104, 66], [[road, 8, 26], [bank, 26, 60]], { wide: 84 }), height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(420, 1800, r) * (Math.pow(clamp(0.52 + 0.75 * fbm(x * 0.0017 + 3, z * 0.0017, 5)), 1.5) * 430 + ridged(x * 0.004, z * 0.004, 4) * 60 - 20); },
@@ -68,6 +68,7 @@ export const jungle = {
   },
   async build(c) {
     const { kit: K, terrain: T, scatter: S } = c, g = (x, z) => T.height(x, z), r = c.rng; c.world.decks = [[8.9, -30.3, 11.1, -12, 6.67], [5.8, -30.3, 14.2, -27.8, 6.67]]; c.root.add(water(T, RIVER, [-470, -140, 470, 60], { color: '#4c3f29', shallow: '#7d6644', flow: [0.7, 0.05], rain: 0.8, rough: 0.09, bank: ['#1f2713', 0.5] }));
+    S.thin = 0.8; // thousands of small plants: they shrink away a little earlier here
     const wood = { leg: 'roughwood', plank: 'brownplanks', roof: 'thatch' }; c.posts.towers = [tower(K, -70, g(-70, -2), -2, 3.14, 5.6, wood), tower(K, 68, g(68, -1), -1, 3.14, 5.6, wood), tower(K, 4, g(4, 70), 70, 0, 6.4, wood)];
     c.posts.huts = []; for (const [x, z, yaw, w, l, o] of [[-52, 14, 1.35, 5, 5.5, { bed: 1 }], [-60, 38, 1.7, 5, 5, { bed: 1 }], [-46, 46, 2.7, 5.4, 5.5, {}], [44, 16, -1.2, 5, 5.5, { bed: 1 }], [30, 43, 3.05, 8, 7, { f: 1.5 }], [62, 26, -1.8, 5, 5, {}]]) { const y = hut(K, x, g(x, z), z, yaw, w, l, o), q = l / 2 + 1; c.posts.huts.push({ x: x + Math.sin(yaw) * q - Math.cos(yaw) * 1.3, z: z + Math.cos(yaw) * q + Math.sin(yaw) * 1.3, y, yaw }); }
     // laboratory: tarps over long tables, vats and burners

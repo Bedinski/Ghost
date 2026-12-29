@@ -8,17 +8,26 @@ import { Rng, clamp } from '../core/util.js';
 
 const BASE = import.meta.env.BASE_URL;
 
+/** A plainer copy of a shape for when it is small in the picture: points that share a cell of a grid become one. */
+function plainer(g, cells) {
+  const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, I = g.index, n = I ? I.count : P.count; g.computeBoundingBox(); const b = g.boundingBox, k = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / cells || 1, at = new Map(), of = new Int32Array(P.count), sum = [];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), key = Math.round((x - b.min.x) / k) + 64 * (Math.round((y - b.min.y) / k) + 64 * Math.round((z - b.min.z) / k)); let o = at.get(key); if (o === undefined) { o = sum.length; at.set(key, o); sum.push([0, 0, 0, 0, 0, 0, T ? T.getX(i) : 0, T ? T.getY(i) : 0, 0]); } const s = sum[o]; s[0] += x; s[1] += y; s[2] += z; if (N) { s[3] += N.getX(i); s[4] += N.getY(i); s[5] += N.getZ(i); } s[8]++; of[i] = o; }
+  const p = [], m = [], t = [], idx = [], seen = new Set(); for (const s of sum) { p.push(s[0] / s[8], s[1] / s[8], s[2] / s[8]); const l = Math.hypot(s[3], s[4], s[5]) || 1; m.push(s[3] / l, s[4] / l, s[5] / l); t.push(s[6], s[7]); }
+  for (let i = 0; i < n; i += 3) { const q = [0, 1, 2].map((e) => of[I ? I.getX(i + e) : i + e]); if (q[0] === q[1] || q[1] === q[2] || q[0] === q[2]) continue; const key = [...q].sort((x, y) => x - y).join(); if (seen.has(key)) continue; seen.add(key); idx.push(...q); }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(m, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); out.setIndex(idx); out.computeBoundingSphere(); return out;
+}
 class Kind { // one shape in up to three details
   constructor(levels, radius, o) { this.levels = levels; this.radius = radius; this.o = o; this.items = []; this.meshes = []; }
 }
 
 export class Scatter {
-  constructor(world) { this.world = world; this.group = new THREE.Group(); this.kinds = []; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere(); this.last = new THREE.Vector4(1e9, 0, 0, 0); this.lastQ = new THREE.Quaternion(); }
+  constructor(world) { this.world = world; this.group = new THREE.Group(); this.kinds = []; this.fr = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.sp = new THREE.Sphere(); this.last = new THREE.Vector4(1e9, 0, 0, 0); this.lastQ = new THREE.Quaternion(); this.tall = 1080; this.thin = 0.5; this.fine = false; }
 
-  /** o: { min (smallest share of screen height still drawn), solid: 'mesh', matter, cast (shadow) } */
+  /** o: { min (share of screen height below which it shrinks away; whole: never, until it is smaller than a pixel), solid: 'mesh', matter, cast (shadow) } */
   async kindFrom(id, index, o = {}) {
     const lib = await library(id, o.opt), part = lib.parts[index], info = await (await fetch(`${BASE}models/${id}/info.json`)).json(), files = info.kinds[index].lods || [], levels = [part.geos];
     for (const f of files) { const g = await gltf.loadAsync(`${BASE}models/${id}/${f}`), geos = []; g.scene.updateMatrixWorld(true); g.scene.traverse((m) => { if (!m.isMesh) return; const geometry = upright(m.geometry); geometry.applyMatrix4(m.matrixWorld); const same = part.geos.find((q) => q.src === m.material.name) || part.geos[geos.length] || part.geos[0]; geos.push({ geometry, material: same.material, leaf: same.leaf }); }); if (geos.length) levels.push(geos); }
+    if (!files.length && !part.geos.some((q) => q.leaf) && part.geos.reduce((s, q) => s + (q.geometry.index || q.geometry.attributes.position).count / 3, 0) > 300) { for (const c of [10, 5]) levels.push(part.geos.map((q) => ({ geometry: plainer(q.geometry, c), material: q.material }))); o = { near: 0.06, mid: 0.016, ...o }; }
     let r = 0; for (const q of part.geos) r = Math.max(r, q.geometry.boundingSphere.center.length() + q.geometry.boundingSphere.radius); const k = new Kind(levels, r, o); k.part = part; this.kinds.push(k); return k;
   }
   kindOf(levels, radius, o = {}) { const k = new Kind(levels, radius, o); this.kinds.push(k); return k; }
@@ -36,7 +45,7 @@ export class Scatter {
     for (const k of this.kinds) {
       const n = k.items.length; if (!n) continue;
       k.data = new Float32Array(n * 16); k.items.forEach((it, i) => it.m.toArray(k.data, i * 16)); k.pos = new Float32Array(n * 4); k.items.forEach((it, i) => { k.pos[i * 4] = it.x; k.pos[i * 4 + 1] = it.y; k.pos[i * 4 + 2] = it.z; k.pos[i * 4 + 3] = it.r; });
-      k.levels.forEach((geos, l) => { const attr = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16); attr.setUsage(THREE.DynamicDrawUsage); const ms = geos.map((g) => { const m = new THREE.InstancedMesh(g.geometry, g.material, 1); m.instanceMatrix = attr; m.count = 0; m.frustumCulled = false; m.castShadow = k.o.cast !== false && l < 2 || k.o.cast === 'all'; m.receiveShadow = true; if (g.material.userData.depth) m.customDepthMaterial = g.material.userData.depth; m.raycast = () => {}; this.group.add(m); return m; }); k.meshes.push({ attr, ms, n: 0 }); });
+      k.levels.forEach((geos, l) => { const attr = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16); attr.setUsage(THREE.DynamicDrawUsage); const ms = geos.map((g) => { const m = new THREE.InstancedMesh(g.geometry, g.material, 1); m.instanceMatrix = attr; m.count = 0; m.frustumCulled = false; m.castShadow = k.o.cast !== false; m.receiveShadow = true; if (g.material.userData.depth) m.customDepthMaterial = g.material.userData.depth; m.raycast = () => {}; this.group.add(m); return m; }); k.meshes.push({ attr, ms, n: 0 }); });
       k.items = null;
     }
     this.kinds = this.kinds.filter((k) => k.meshes.length); return this.group;
@@ -45,12 +54,12 @@ export class Scatter {
     const p = cam.position, zoom = cam.projectionMatrix.elements[5], l = this.last, moved = Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) > 0.7 || Math.abs(zoom / l.w - 1) > 0.02 || Math.abs(this.lastQ.dot(cam.quaternion)) < 1 - 2e-5 / (zoom * zoom); if (!moved && !force) return; l.set(p.x, p.y, p.z, zoom); this.lastQ.copy(cam.quaternion);
     const fr = this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth), pl = fr.planes;
     for (const k of this.kinds) {
-      const P = k.pos, n = P.length / 4, D = k.data, M = k.meshes, L = M.length, min = k.o.min ?? 0.012, a = k.o.near ?? 0.42, b = k.o.mid ?? 0.12, keep = k.o.cast === false ? 0 : (k.o.keep ?? 26); for (const m of M) m.n = 0;
+      const P = k.pos, n = P.length / 4, D = k.data, M = k.meshes, L = M.length, fine = this.fine, dot = 1.2 / this.tall, min = fine ? 0 : k.o.whole ? dot : Math.max(dot, (k.o.min ?? 0.012) * this.thin * Math.min(1, Math.max(0.6, 1080 / this.tall))), soft = k.o.whole || fine ? 0 : min * 1.7, a = k.o.near ?? 0.42, b = k.o.mid ?? 0.12, keep = k.o.cast === false ? 0 : (k.o.keep ?? 26); for (const m of M) m.n = 0;
       for (let i = 0; i < n; i++) {
         const o = i * 4, x = P[o], y = P[o + 1], z = P[o + 2], r = P[o + 3], dx = x - p.x, dy = y - p.y, dz = z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), q = r * zoom / Math.max(d, 0.1); if (q < min) continue;
         let seen = true; for (let s = 0; s < 5; s++) { const u = pl[s], n0 = u.normal; if (n0.x * x + n0.y * y + n0.z * z + u.constant < -r * 1.3) { seen = false; break; } }
         if (!seen && !(keep && (x - near.x) ** 2 + (z - near.z) ** 2 < keep * keep)) continue;
-        const lv = seen ? (q > a ? 0 : q > b ? Math.min(1, L - 1) : Math.min(2, L - 1)) : Math.min(1, L - 1), m = M[lv]; m.attr.array.set(D.subarray(i * 16, i * 16 + 16), m.n * 16); m.n++;
+        const lv = seen ? (q > a || fine ? 0 : q > b ? Math.min(1, L - 1) : Math.min(2, L - 1)) : Math.min(1, L - 1), m = M[lv]; const A = m.attr.array, to = m.n * 16; A.set(D.subarray(i * 16, i * 16 + 16), to); if (q < soft) { const t = (q - min) / (soft - min), f = t * t * (3 - 2 * t); for (let e = 0; e < 11; e++) A[to + e] *= f; } m.n++;
       }
       for (const m of M) { for (const q of m.ms) { q.count = m.n; q.visible = m.n > 0; } if (m.n) { m.attr.clearUpdateRanges(); m.attr.addUpdateRange(0, m.n * 16); m.attr.needsUpdate = true; } }
     }
@@ -88,8 +97,8 @@ const barkMat = (scan, color, sway, high) => leafy({ map: texture(`surfaces/${sc
 /** Fir or spruce. Returns levels for Scatter.kindOf and its radius. */
 export function fir(seed, { h = 15, snow = 0, name = 'card_fir' } = {}) {
   const leaf = card(name, { high: h, sway: 0.5, flutter: 0.4, through: 0.35, snow }), bark = barkMat('japanese_zelkova_bark', '#6b5a4a', 0.5, h), levels = [];
-  for (const [dens, segs] of [[1, 3], [0.5, 2], [0.22, 1]]) { const r = new Rng(seed), L = new Mesher(), T = new Mesher(), base = h * r.range(0.05, 0.12), wide = h * r.range(0.17, 0.21); T.limb([[0, -0.4, 0, h * 0.016], [0, h * 0.3, 0, h * 0.012], [0, h * 0.7, 0, h * 0.006], [0, h, 0, 0.01]], segs > 1 ? 7 : 4);
-    const rings = Math.round(h * 2.1 * Math.max(dens, 0.42)); for (let k = 0; k < rings; k++) { const t = k / rings, y = base + (h - base) * Math.pow(t, 0.92), len = wide * Math.pow(1 - t, 0.78) * r.range(0.8, 1.15) + 0.25, m = Math.max(3, Math.round((7 - t * 3) * (dens < 0.3 ? 0.7 : 1))), a0 = r.next() * 6.28; for (let i = 0; i < m; i++) { const a = a0 + i / m * 6.283 + r.range(-0.25, 0.25), d = new THREE.Vector3(Math.cos(a), 0.10 - 0.42 * (1 - t) + r.range(-0.1, 0.1), Math.sin(a)); L.card(new THREE.Vector3(0, y, 0), d, new THREE.Vector3(r.range(-0.25, 0.25), 1, r.range(-0.25, 0.25)), len * (dens < 0.3 ? 1.05 : 0.82), len, 0.18 * (1 - t), segs, [0, 0, 1, 1], 0.35, (p, m, u) => { m.x += Math.cos(a) * 0.55; m.z += Math.sin(a) * 0.55; m.normalize(); return 0.85 * (1 - u) * (1 - 0.4 * t) + 0.18 * (1 - t); }); } }
+  for (const [dens, segs] of [[1, 3], [0.72, 2], [0.5, 1]]) { const far = 1 - dens, r = new Rng(seed), L = new Mesher(), T = new Mesher(), base = h * r.range(0.05, 0.12), wide = h * r.range(0.17, 0.21); T.limb([[0, -0.4, 0, h * 0.016], [0, h * 0.3, 0, h * 0.012], [0, h * 0.7, 0, h * 0.006], [0, h, 0, 0.01]], segs > 1 ? 7 : 4);
+    const rings = Math.round(h * 2.1 * dens); for (let k = 0; k < rings; k++) { const t = k / rings, y = base + (h - base) * Math.pow(t, 0.92), len = wide * Math.pow(1 - t, 0.78) * r.range(0.8, 1.15) + 0.25, m = Math.max(3, Math.round((7 - t * 3) * (1 - far * 0.4))), a0 = r.next() * 6.28; for (let i = 0; i < m; i++) { const a = a0 + i / m * 6.283 + r.range(-0.25, 0.25), d = new THREE.Vector3(Math.cos(a), 0.10 - 0.42 * (1 - t) + r.range(-0.1, 0.1), Math.sin(a)); L.card(new THREE.Vector3(0, y, 0), d, new THREE.Vector3(r.range(-0.25, 0.25) * (1 + far * 5), 1, r.range(-0.25, 0.25) * (1 + far * 5)), len * (0.82 + far * 0.75), len, 0.18 * (1 - t), segs, [0, 0, 1, 1], 0.35, (p, m, u) => { m.x += Math.cos(a) * 0.55; m.z += Math.sin(a) * 0.55; m.normalize(); return 0.85 * (1 - u) * (1 - 0.4 * t) + 0.18 * (1 - t); }); } }
     for (let i = 0; i < 3; i++) L.card(new THREE.Vector3(0, h * 0.93, 0), new THREE.Vector3(0.05, 1, 0.05), new THREE.Vector3(Math.cos(i * 2.1), 0, Math.sin(i * 2.1)), h * 0.035, h * 0.09, 0, 1); levels.push([{ geometry: T.geo(), material: bark }, { geometry: L.geo(), material: leaf, leaf: true }]); }
   return [levels, h * 1.02];
 }

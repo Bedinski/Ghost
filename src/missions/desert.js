@@ -9,8 +9,8 @@ import { hesco, bags, row, tent, tower, container, house, shed, flag, clutter, n
 
 const BASE = 20; // height of the base
 export const nests = [
-  { id: 'ledge', name: 'Goat Ledge', x: -70, z: 335, h: 74, note: 'Close, high and well hidden. Sun over your shoulder.' },
-  { id: 'saddle', name: 'Broken Saddle', x: 330, z: 215, h: 88, note: 'Looks straight down the motor pool and the east gate.' },
+  { id: 'ledge', name: 'Goat Ledge', x: -70, z: 335, h: 74, trail: [[10, -26], [18, -68]], climb: 0.1, note: 'Close, high and well hidden. Sun over your shoulder.' },
+  { id: 'saddle', name: 'Broken Saddle', x: 330, z: 215, h: 88, trail: [[34, 5], [70, -3]], climb: 0.22, note: 'Looks straight down the motor pool and the east gate.' },
   { id: 'shelf', name: 'The Far Shelf', x: -470, z: 270, h: 122, trail: [[34, 5], [70, -3]], climb: -0.36, note: 'Half a kilometre out. They will not know where to look.' },
 ];
 export const road = [[-600, 40], [-420, 20], [-300, -14], [-200, 2], [-120, 8], [-80, 6], [-40, 6], [0, 8], [40, 4], [80, -8], [130, -16], [210, -40], [320, -30], [450, -70], [600, -60]];
@@ -24,7 +24,7 @@ function land(x, z) {
   h -= smooth(20, 4, Math.abs(z - wadi(x))) * 3.2 * smooth(420, 200, Math.abs(x)) * (1 - smooth(16, 6, rd));
   for (const n of nests) { // what lies between a nest and the base stays under the line of sight
     const L = Math.hypot(n.x, n.z), ux = n.x / L, uz = n.z / L, a = x * ux + z * uz, b = Math.abs(-x * uz + z * ux), front = L - a, line = lerp(BASE, n.h, clamp(a / L)) - 7 - 12 * Math.sin(clamp(a / L) * Math.PI) + fbm(x * 0.03, z * 0.03, 3) * 4 + (ridged(x * 0.05, z * 0.05, 3) - 0.5) * 5, d = Math.hypot(x - n.x, z - n.z), level = smooth(4.5, 9, d), shelf = n.h + fbm(x * 0.12, z * 0.12, 2) * 0.4 * level + Math.max(0, -front - 3.4) * 0.4 - clamp(front - 0.35, 0, 2.2) * 0.17 - Math.max(0, front - 2.55) * 0.95;
-    if (a > 60 && front > 0) { const cap = Math.max(line, shelf); if (h > cap) h = lerp(h, cap, smooth(150, 60, b - 40)); } if (d < 34) h = lerp(h, Math.max(shelf, line), smooth(34, 12, d));
+    if (a > 60 && front > 0) { const cap = Math.max(line, shelf); if (h > cap) h = lerp(h, cap, smooth(150, 60, b - 40) * lerp(1, smooth(0, 60, front), smooth(24, 60, b))); } if (d < 34) h = lerp(h, Math.max(shelf, line), smooth(34, 12, d));
   }
   h = trails(h, x, z, nests, [0, 0]);
   const flat = smooth(118, 84, Math.max(Math.abs(x) * 0.98, Math.abs(z) * 1.25)); h = lerp(h, BASE + fbm(x * 0.05, z * 0.05, 2) * 0.12, flat);
@@ -35,11 +35,11 @@ export const desert = {
   extra: ['A vehicle stopped by its engine', (g) => g.stats.engines > 0, 400],
   brief: 'Three partners meet for one afternoon at a militia base in the hills to share out a shipment of rockets. The road is mined and the airspace is watched. You are already in the hills.',
   targets: [{ who: 'hvt_warlord', name: 'Varok Thane', note: 'Runs the base. Makes his rounds between headquarters, the ammunition and the motor pool.' }, { who: 'hvt_general', name: 'General Osric Bahl', note: 'Sold the rockets out of his own army. Waits near his car in the headquarters yard.' }, { who: 'hvt_dealer', name: 'Lucan Dray', note: 'The buyer, in a pale suit. Inspects the crates under the camouflage nets.' }],
-  look: { sky: 'qwantani_late_afternoon_puresky', turn: -2.0, sunColor: '#ffd9a6', sunPower: 4.6, ambient: 0.85, fog: { color: '#b9a88c', power: 0.75, sun: '#ffcf96', sunPower: 0.7, density: 0.00055, falloff: 0.011, base: 20, max: 0.94 }, exposure: 0.92, sat: 1.16, contrast: 1.1, lift: [0.004, 0.002, -0.002], gain: [1.02, 1.0, 0.97], heat: 1, bloom: 0.05 },
+  look: { sky: 'qwantani_late_afternoon_puresky', turn: -2.0, sunColor: '#ffd9a6', sunPower: 4.6, ambient: 0.85, fog: { color: '#b9a88c', power: 0.75, sun: '#ffcf96', sunPower: 0.7, density: 0.00055, falloff: 0.011, base: 20, max: 0.94 }, exposure: 0.92, sat: 1.16, contrast: 1.1, lift: [0.004, 0.002, -0.002], gain: [1.02, 1.0, 0.97], bloom: 0.05 },
   air: { rho: 1.05, sound: 347, wind: [2.6, 0.6], gust: 1.1 }, sound: 'desert',
   terrain: {
     size: 1240, far: 7000, wild: wild(nests, [0, 0], [140, 108], [[roadDist, 9, 40]], { wide: 90 }), height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2600, r) * (ridged(x * 0.0011, z * 0.0011, 5) * 520 - 40); },
-    layers: ['sand_02', 'red_sand', 'gravel_floor_02', 'aerial_rocks_02', 'rock_face_03'], tiles: [3.2, 4, 2.6, 5, 11], tint: ['#c4a57c', '#b89368', '#ad946f', '#a98d6b', '#a98760'], matter: ['sand', 'sand', 'dirt', 'rock', 'rock'], mono: [0.3, 0.3, 0.5, 0.94, 0.5], cliff: 0.80, bump: 1.1,
+    layers: ['sand_02', 'red_sand', 'gravel_floor_02', 'aerial_rocks_02', 'rock_face_03'], tiles: [3.2, 4, 2.6, 5, 11], tint: ['#c4a57c', '#b89368', '#ad946f', '#a98d6b', '#a98760'], matter: ['sand', 'sand', 'dirt', 'rock', 'rock'], mono: [0.3, 0.3, 0.5, 0.94, 0.5], cliff: 0.80, bump: 1.1, crag: { step: 9, ledge: 0.85, rough: 4.2, beds: 1 },
     paint(x, z, h, ny) { const rd = roadDist(x, z), track = smooth(5, 2.5, rd + noise2(x * 0.3, z * 0.3) * 1.2), n = noise2(x * 0.03, z * 0.03) * 0.6 + noise2(x * 0.11, z * 0.11) * 0.4, stone = clamp(smooth(0.97, 0.88, ny) + smooth(0.15, 0.5, n) * 0.5), bed = smooth(12, 5, Math.abs(z - wadi(x))), yard = smooth(110, 80, Math.max(Math.abs(x), Math.abs(z) * 1.3)); let a = clamp(1 - stone), b = clamp(smooth(-0.1, -0.5, n) * 0.7), c = clamp(Math.max(track, bed * 0.8, yard * (0.45 + n))), d = stone; a *= 1 - b; a *= 1 - c; b *= 1 - c; d *= 1 - c; const s = a + b + c + d || 1; return [a / s, b / s, c / s, d / s]; },
   },
   cast(c) {

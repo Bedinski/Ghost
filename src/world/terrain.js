@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mirror } from '../render/probe.js';
 import { patch, U } from '../render/shared.js';
 import { groundArrays } from './surfaces.js';
-import { clamp, lerp, smooth } from '../core/util.js';
+import { clamp, lerp, smooth, noise2, ridged } from '../core/util.js';
 import { wear, read, blunt } from './erode.js';
 
 const N = 1024, FAR_N = 320, M_ = 512;
@@ -39,11 +39,21 @@ export class Terrain {
     const S0 = S.slice(); blunt(S, M_, 4, 3.2); blunt(S, M_, 9, 9); const D = await wear(S, M_, c * 2, { drops: d.drops ?? 0.6, seed: 7, rest: slow }); for (let o = 0; o < D.length; o++) D[o] += S[o] - S0[o]; const k = 0.5 / (M_ - 1), W = new Float32Array(N * N), Up = new Float32Array(N * N);
     for (let j = 0; j < N; j++) { const z = j * c - half; for (let i = 0; i < N; i++) { const x = i * c - half, o = j * N + i; d.wild(x, z, w); const e = w[0] * smooth(0, 34, half - Math.max(Math.abs(x), Math.abs(z))); W[o] = e; Up[o] = w[1]; if (e > 0) { const q = Math.min(read(D, M_, i * k, j * k), w[1]) * e; H[o] += q; D2[o] = q; } } if (j % 128 === 0) await rest(); }
     const F = await wear(H, N, c, { drops: 0.16, life: 40, rate: 0.35, seed: 8, rest: slow }); for (let o = 0; o < F.length; o++) if (W[o] > 0) { const q = Math.min(F[o], Up[o] * 0.1) * W[o]; H[o] += q; D2[o] += q; }
+    if (d.crag) await this.crags(H, N, c, half, d.crag, (o) => W[o], (o) => Up[o], slow);
+    for (let q = 0; q < 2; q++) for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) { const o = j * N + i, m = Math.max(H[o - 2], H[o + 2], H[o - 2 * N], H[o + 2 * N], H[o - 2 - 2 * N], H[o + 2 - 2 * N], H[o - 2 + 2 * N], H[o + 2 + 2 * N]) + 0.7; if (H[o] > m) H[o] = m; } // nothing stands alone like a needle
+  }
+  /** Running water alone leaves soft folds like cloth. Here steep ground breaks into ledges, buttresses and loose blocks. k: { step: metres between ledges, ledge: 0..1, rough: metres } */
+  async crags(H, n, c, half, k, weight, up, slow) {
+    const G = H.slice(); for (let j = 1; j < n - 1; j++) { for (let i = 1; i < n - 1; i++) {
+      const o = j * n + i, w = weight(o); if (w <= 0.01) continue; const s = smooth(0.38, 0.85, Math.hypot(G[o + 1] - G[o - 1], G[o + n] - G[o - n]) / (2 * c)) * w; if (s <= 0.01) continue; const x = i * c - half, z = j * c - half, u = 1 / k.step, bend = (noise2(x * u * 0.10, z * u * 0.10) * 1.5 + noise2(x * u * 0.45, z * u * 0.45) * 0.4) * k.step, v = (G[o] + bend) * u, f = Math.floor(v), hard = 0.55 + 0.45 * noise2(x * u * 0.22 + 7, z * u * 0.22 + f * 3.1);
+      let q = ((f + smooth(0.30, 0.72, v - f)) * k.step - bend - G[o]) * k.ledge * clamp(hard); q += (ridged(x * u * 0.5 + 3, z * u * 0.5 + f * 1.7, 4) - 0.5) * k.rough + noise2(x * u * 2.3 + f * 5.3, z * u * 2.3) * k.rough * 0.28; H[o] += Math.min(q, up(o)) * s;
+    } if (j % 96 === 0) await slow(); }
   }
   /** The mountains beyond, worn the same way. */
   async rainFar(rest) {
     const d = this.def, hf = d.farHeight || d.height, S = d.far, q = S / (M_ - 1), H = this.F = new Float32Array(M_ * M_), inner = this.half; for (let j = 0; j < M_; j++) { for (let i = 0; i < M_; i++) H[j * M_ + i] = hf(i * q - S / 2, j * q - S / 2); if (j % 64 === 0) await rest(); } const H0 = H.slice(); blunt(H, M_, 3, 14); blunt(H, M_, 7, 44);
     const D = await wear(H, M_, q, { drops: d.farDrops ?? 0.8, seed: 9, rest: async () => { await rest(); } }), T = new Uint8Array(M_ * M_ * 4); this.FD = D; for (let o = 0; o < D.length; o++) { D[o] += H[o] - H0[o]; H[o] = H0[o]; } for (let j = 0; j < M_; j++) for (let i = 0; i < M_; i++) H[j * M_ + i] += D[j * M_ + i] * smooth(inner + 4, inner + 200, Math.max(Math.abs(i * q - S / 2), Math.abs(j * q - S / 2)));
+    if (d.crag) await this.crags(H, M_, q, S / 2, { step: d.crag.step * 6, ledge: d.crag.ledge, rough: d.crag.rough * 7 }, (o) => smooth(inner + 20, inner + 240, Math.max(Math.abs((o % M_) * q - S / 2), Math.abs(((o / M_) | 0) * q - S / 2))), () => 1e9, async () => { await rest(); });
     for (let j = 0; j < M_; j++) for (let i = 0; i < M_; i++) { const a = (H[j * M_ + Math.max(0, i - 1)] - H[j * M_ + Math.min(M_ - 1, i + 1)]) / (2 * q), b = (H[Math.max(0, j - 1) * M_ + i] - H[Math.min(M_ - 1, j + 1) * M_ + i]) / (2 * q), l = 1 / Math.hypot(a, 1, b), o = (j * M_ + i) * 4; T[o] = a * l * 127 + 128; T[o + 1] = l * 255; T[o + 2] = b * l * 127 + 128; T[o + 3] = clamp(0.5 + D[j * M_ + i] / 60) * 255; }
     const t = this.tF = new THREE.DataTexture(T, M_, M_, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   }
@@ -75,12 +85,12 @@ export class Terrain {
     const d = this.def, tint = d.tint.map((c, i) => { const t = new THREE.Color(c), m = this.means[i]; t.r /= m[0]; t.g /= m[1]; t.b /= m[2]; return t; }), // the colour asked for is the average the ground ends up with
       u = this.u = {
       tH: { value: this.tH }, tNrm: { value: this.tN }, tP: { value: this.tP }, tA: { value: cA }, tB: { value: cB }, uLand: { value: new THREE.Vector4(this.half, this.size, 1 / N, this.cell) }, uTile: { value: d.tiles }, uTint: { value: tint }, uAvg: { value: d.tint.map((c) => new THREE.Color(c)) }, uMono: { value: d.mono || [0.35, 0.35, 0.35, 0.35, 0.35] }, uCliff: { value: d.cliff ?? 0.72 },
-      uRoad: { value: d.puddle ?? 0 }, uBump: { value: d.bump ?? 1 }, uFarLand: { value: 0 }, uRock: { value: d.matter && d.matter[4] === 'rock' ? 1 : 0 }, uTracks: { value: d.sparkle ?? 0 },
+      uRoad: { value: d.puddle ?? 0 }, uBump: { value: d.bump ?? 1 }, uFarLand: { value: 0 }, uRock: { value: d.matter && d.matter[4] === 'rock' ? 1 : 0 }, uTracks: { value: d.sparkle ?? 0 }, uBeds: { value: d.crag?.beds ?? 0 },
     };
     const vHead = /* glsl */`uniform sampler2D tH; uniform vec4 uLand; attribute vec4 patchAt; varying vec3 vLand;
       float landAt( vec2 xz ) { vec2 g = clamp( ( xz + uLand.x ) / uLand.w, vec2( 0.0 ), vec2( 1022.999 ) ); ivec2 i = ivec2( g ); vec2 f = g - vec2( i ); float a = texelFetch( tH, i, 0 ).r, b = texelFetch( tH, i + ivec2( 1, 0 ), 0 ).r, c = texelFetch( tH, i + ivec2( 0, 1 ), 0 ).r, e = texelFetch( tH, i + ivec2( 1, 1 ), 0 ).r; return mix( mix( a, b, f.x ), mix( c, e, f.x ), f.y ); }`;
     const vMain = /* glsl */`{ vec2 xz = position.xz * patchAt.z + patchAt.xy; transformed = vec3( xz.x, landAt( xz ) - position.y * patchAt.w, xz.y ); vLand = transformed; }`;
-    const fHead = /* glsl */`precision highp sampler2DArray; uniform sampler2D tNrm, tP; uniform sampler2DArray tA, tB; uniform vec4 uLand; uniform float uTile[ 5 ]; uniform vec3 uTint[ 5 ], uAvg[ 5 ]; uniform float uMono[ 5 ]; uniform float uCliff, uRoad, uBump, uFarLand, uTracks, uRock; varying vec3 vLand; vec3 gN; float gR, gO;
+    const fHead = /* glsl */`precision highp sampler2DArray; uniform sampler2D tNrm, tP; uniform sampler2DArray tA, tB; uniform vec4 uLand; uniform float uTile[ 5 ]; uniform vec3 uTint[ 5 ], uAvg[ 5 ]; uniform float uMono[ 5 ]; uniform float uCliff, uRoad, uBump, uFarLand, uTracks, uRock, uBeds; varying vec3 vLand; vec3 gN; float gR, gO;
       float h1( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
       float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h1( i ), h1( i + vec2( 1, 0 ) ), f.x ), mix( h1( i + vec2( 0, 1 ) ), h1( i + vec2( 1, 1 ) ), f.x ), f.y ); }
       void takeA( int l, vec2 uv, vec2 gx, vec2 gy, float mixer, out vec4 a, out vec4 b ) { // two offsets of the same scan, so its repeat cannot be counted from a ridge
@@ -89,15 +99,17 @@ export class Terrain {
     const fMap = /* glsl */`{
       vec2 luv = ( vLand.xz + uLand.x ) / uLand.w; luv = ( luv + 0.5 ) * uLand.z; vec3 gn = texture2D( tNrm, luv ).xyz; vec3 N = normalize( vec3( gn.x * 2.0 - 1.0, max( gn.y, 0.05 ), gn.z * 2.0 - 1.0 ) ); vec4 P = texture2D( tP, luv );
       float jag = vn( vLand.xz * 0.35 ) - 0.5 + ( vn( vLand.xz * 1.7 ) - 0.5 ) * 0.5; float steep = smoothstep( uCliff + 0.07, uCliff - 0.07, N.y + jag * 0.10 ); P *= 1.0 - steep; float w[ 5 ]; w[ 0 ] = P.r; w[ 1 ] = P.g; w[ 2 ] = P.b; w[ 3 ] = P.a; w[ 4 ] = max( steep, 1.0 - P.r - P.g - P.b - P.a );
-      vec4 A[ 5 ]; vec4 B[ 5 ]; float top = 0.0; float mx = vn( vLand.xz * 0.11 ) * 0.6 + vn( vLand.xz * 0.43 + 9.0 ) * 0.4; vec2 px = dFdx( vLand.xz ), py = dFdy( vLand.xz ); vec3 dX = dFdx( vLand ), dY = dFdy( vLand );
-      for ( int l = 0; l < 4; l ++ ) { A[ l ] = vec4( 0.0 ); B[ l ] = vec4( 0.5, 0.5, 1.0, 1.0 ); if ( w[ l ] > 0.01 ) { float t = 1.0 / uTile[ l ]; takeA( l, vLand.xz * t, px * t, py * t, mx, A[ l ], B[ l ] ); top = max( top, w[ l ] + A[ l ].a * 0.55 ); } }
+      vec4 A[ 5 ]; vec4 B[ 5 ]; float top = 0.0; float mx = vn( vLand.xz * 0.11 ) * 0.6 + vn( vLand.xz * 0.43 + 9.0 ) * 0.4; vec2 px = dFdx( vLand.xz ), py = dFdy( vLand.xz ); vec3 dX = dFdx( vLand ), dY = dFdy( vLand ); float foot = max( min( length( dX ), length( dY ) ), 1e-4 ); // metres of ground in one pixel: where a scan would be seen many times over, a larger one takes its place
+      for ( int l = 0; l < 4; l ++ ) { A[ l ] = vec4( 0.0 ); B[ l ] = vec4( 0.5, 0.5, 1.0, 1.0 ); if ( w[ l ] > 0.01 ) { float t = 1.0 / uTile[ l ]; takeA( l, vLand.xz * t, px * t, py * t, mx, A[ l ], B[ l ] ); float many = smoothstep( 70.0, 18.0, 1.0 / ( t * foot ) ); if ( many > 0.01 ) { float g = t * 0.163; mat2 r = mat2( 0.454, 0.891, -0.891, 0.454 ); vec4 c = textureGrad( tA, vec3( r * vLand.xz * g + 0.29, float( l ) ), r * px * g, r * py * g ); A[ l ] = mix( A[ l ], mix( c, vec4( uAvg[ l ] / uTint[ l ], c.a ), 0.35 ), many * 0.85 ); B[ l ].xy = mix( B[ l ].xy, vec2( 0.5 ), many * 0.6 ); } top = max( top, w[ l ] + A[ l ].a * 0.55 ); } }
       A[ 4 ] = vec4( 0.0 ); B[ 4 ] = vec4( 0.5, 0.5, 1.0, 1.0 ); vec3 cliffN = N;
       if ( w[ 4 ] > 0.01 ) { float t = 1.0 / uTile[ 4 ]; vec3 bw = pow( abs( N ), vec3( 5.0 ) ); bw /= bw.x + bw.y + bw.z; vec4 a = vec4( 0.0 ), b = vec4( 0.0 ); vec2 nn = vec2( 0.0 ); vec3 add = vec3( 0.0 );
         if ( bw.x > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.zy * t, 4.0 ), dX.zy * t, dY.zy * t ), e = textureGrad( tB, vec3( vLand.zy * t, 4.0 ), dX.zy * t, dY.zy * t ); a += q * bw.x; b += e * bw.x; vec2 m = e.xy * 2.0 - 1.0; add += vec3( 0.0, m.y, m.x ) * bw.x; }
         if ( bw.y > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.xz * t, 4.0 ), dX.xz * t, dY.xz * t ), e = textureGrad( tB, vec3( vLand.xz * t, 4.0 ), dX.xz * t, dY.xz * t ); a += q * bw.y; b += e * bw.y; vec2 m = e.xy * 2.0 - 1.0; add += vec3( m.x, 0.0, m.y ) * bw.y; }
         if ( bw.z > 0.02 ) { vec4 q = textureGrad( tA, vec3( vLand.xy * t, 4.0 ), dX.xy * t, dY.xy * t ), e = textureGrad( tB, vec3( vLand.xy * t, 4.0 ), dX.xy * t, dY.xy * t ); a += q * bw.z; b += e * bw.z; vec2 m = e.xy * 2.0 - 1.0; add += vec3( m.x, m.y, 0.0 ) * bw.z; }
         { float g = t * 0.171, big = 0.0; if ( bw.x > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.zy * g + 0.43, 4.0 ), dX.zy * g, dY.zy * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.x; if ( bw.y > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.xz * g + 0.43, 4.0 ), dX.xz * g, dY.xz * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.y; if ( bw.z > 0.15 ) big += dot( textureGrad( tA, vec3( vLand.xy * g + 0.43, 4.0 ), dX.xy * g, dY.xy * g ).rgb * uTint[ 4 ], vec3( 0.3333 ) ) * bw.z; // the same stone six times larger under it: no repeat to be seen on a whole face
-          big /= dot( uAvg[ 4 ], vec3( 0.3333 ) ); float run = vn( vec2( ( vLand.x + vLand.z ) * 0.22, vLand.y * 0.018 ) ); a.rgb *= mix( 1.0, clamp( big, 0.35, 2.0 ), 0.55 ) * ( 0.74 + 0.5 * run ); }
+          big /= dot( uAvg[ 4 ], vec3( 0.3333 ) ); float blot = vn( vLand.xz * 0.037 + vLand.y * 0.021 ) * 0.6 + vn( vec2( vLand.x - vLand.z, vLand.y * 1.3 ) * 0.083 + vn( vLand.xz * 0.05 ) * 2.0 ) * 0.4, many = smoothstep( 80.0, 22.0, 1.0 / ( t * foot ) ); a.rgb = mix( a.rgb, uAvg[ 4 ] / uTint[ 4 ], many * 0.45 ); b.xy = mix( b.xy, vec2( 0.5 ), many * 0.5 ); add *= 1.0 - many * 0.5;
+          vec3 wide = vec3( 0.0 ); if ( bw.x > 0.15 ) { vec2 m = textureGrad( tB, vec3( vLand.zy * g + 0.43, 4.0 ), dX.zy * g, dY.zy * g ).xy * 2.0 - 1.0; wide += vec3( 0.0, m.y, m.x ) * bw.x; } if ( bw.z > 0.15 ) { vec2 m = textureGrad( tB, vec3( vLand.xy * g + 0.43, 4.0 ), dX.xy * g, dY.xy * g ).xy * 2.0 - 1.0; wide += vec3( m.x, m.y, 0.0 ) * bw.z; } add += wide * ( 0.55 + 0.75 * many ); // relief of whole rock faces
+          float hang = vLand.y + vn( vLand.xz * 0.006 ) * 34.0 + vn( vLand.xz * 0.05 ) * 1.6, close = 1.0 - smoothstep( 0.05, 0.30, foot ); a.rgb *= 1.0 + uBeds * ( ( vn( vec2( hang * 0.045, 3.0 ) ) - 0.5 ) * 0.34 + ( vn( vec2( hang * 0.13, 7.0 ) ) - 0.5 ) * 0.16 * ( 1.0 - smoothstep( 0.6, 2.0, foot ) ) + ( vn( vec2( hang * 0.7, 11.0 ) ) - 0.5 ) * 0.26 * close ); a.rgb *= mix( 1.0, clamp( big, 0.35, 2.0 ), 0.55 ) * ( 0.80 + 0.36 * blot ); }
         A[ 4 ] = a; B[ 4 ] = b; cliffN = normalize( N + add * 0.9 * uBump ); top = max( top, w[ 4 ] + a.a * 0.55 ); }
       float nd = smoothstep( 46.0, 8.0, vFogDepth ) * uRock; vec3 fine = vec3( 1.0 ), fineN = vec3( 0.0 );
       if ( nd > 0.01 && w[ 3 ] + w[ 4 ] > 0.02 ) { // rock seen from close by: the same stone again, five times finer, so that it has grain and cracks at arm's length

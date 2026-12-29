@@ -13,7 +13,7 @@ export function views(h, x, z, nests, [cx, cz], base, { from = 60, wide = 60, ro
   for (const n of nests) {
     const L = Math.hypot(n.x - cx, n.z - cz), ux = (n.x - cx) / L, uz = (n.z - cz) / L, px = x - cx, pz = z - cz, a = px * ux + pz * uz, b = Math.abs(-px * uz + pz * ux), front = L - a, ease = smooth(from, from + 85, a), line = lerp(base, n.h, clamp(a / L)) - 1 + ease * (-6 - 12 * Math.sin(clamp(a / L) * Math.PI)) + ease * (fbm(x * 0.03, z * 0.03, 3) * 4 + (ridged(x * 0.05, z * 0.05, 3) - 0.5) * 5) * rough, d = Math.hypot(x - n.x, z - n.z);
     const shelf = n.h + fbm(x * 0.12, z * 0.12, 2) * 0.4 * smooth(4.5, 9, d) + Math.max(0, -front - 3.4) * 0.4 - clamp(front - 0.35, 0, 2.2) * 0.17 - Math.max(0, front - 2.55) * 0.95;
-    if (a > from && front > 0) { const cap = Math.max(line, shelf); if (h > cap) h = lerp(h, cap, smooth(wide + 90, wide, b - 40) * smooth(from, from + 30, a)); } if (d < 34) h = lerp(h, Math.max(shelf, line), smooth(34, 12, d));
+    if (a > from && front > 0) { const cap = Math.max(line, shelf); if (h > cap) h = lerp(h, cap, smooth(wide + 90, wide, b - 40) * smooth(from, from + 30, a) * lerp(1, smooth(0, 60, front), smooth(24, 60, b))); } if (d < 34) h = lerp(h, Math.max(shelf, line), smooth(34, 12, d));
   } return h;
 }
 /** Would something tall at x, z stand in the view of a nest? half: metres to either side that matter at the centre; near: how far before the centre the ground must still be seen */

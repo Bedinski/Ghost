@@ -39,9 +39,9 @@ void main() { vec3 c = vec3( 0.0 ); for ( int x = -1; x <= 1; x ++ ) for ( int y
 
 const FINAL = /* glsl */`
 precision highp float; varying vec2 vUv;
-uniform sampler2D tCol, tDepth, tAO, tBloom; uniform vec2 uRes; uniform float uTime, uExposure, uBloom, uAO, uGrain, uVignette, uSat, uContrast, uHurt, uHeat, uFlash, uSharp, uWarp, uXray, uThermal, uNight, uFade, uSlow, uBlood, uInk, uInkK;
+uniform sampler2D tCol, tDepth, tAO, tBloom; uniform vec2 uRes; uniform float uTime, uExposure, uBloom, uAO, uGrain, uVignette, uSat, uContrast, uHurt, uFlash, uSharp, uWarp, uXray, uThermal, uNight, uFade, uSlow, uBlood, uInk, uInkK;
 uniform vec3 uLift, uGain; uniform mat4 uInvProj; uniform vec4 uScope; // on, radius (of half height), breath sway x y
-uniform vec3 uHeatP; uniform vec4 uShock; uniform float uBlur;
+uniform vec4 uShock; uniform float uBlur;
 float hash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
 float n2( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
 float depthAt( vec2 uv ) { float d = texture2D( tDepth, uv ).r; if ( SKY( d ) ) return 1e5; vec4 p = uInvProj * vec4( uv * 2.0 - 1.0, DEPTH_NDC( d ), 1.0 ); return - p.z / p.w; }
@@ -56,9 +56,8 @@ void main() {
   if ( uScope.x > 0.0 ) { sr = length( sc ) / uScope.y; float k = 1.0 + 0.035 * uScope.x * pow( min( sr, 1.3 ), 4.0 ); uv = ( ( c / k ) / vec2( uRes.x / uRes.y, 1.0 ) ) + 0.5; }
   if ( uShock.w > 0.0 ) { vec2 q = ( vUv - uShock.xy ) * vec2( uRes.x / uRes.y, 1.0 ); float d = length( q ), w = exp( - pow( ( d - uShock.z ) * 22.0, 2.0 ) ) * uShock.w; uv -= normalize( q + 1e-5 ) * w * 0.03 / vec2( uRes.x / uRes.y, 1.0 ); }
   float dist = depthAt( uv );
-  if ( uHeat > 0.0 ) { float far = smoothstep( 40.0, 400.0, dist ); vec2 h = vec2( n2( uv * vec2( 60.0, 22.0 ) * uHeatP.x + vec2( 0.0, - uTime * 1.6 ) ), n2( uv * vec2( 48.0, 30.0 ) * uHeatP.x + vec2( 7.0, - uTime * 2.1 ) ) ) - 0.5; uv += h * uHeat * far * 0.0035 * uHeatP.y; }
   vec2 px = 1.0 / uRes; vec3 col;
-  float ca = ( uScope.x > 0.0 ? 0.0028 * pow( min( sr, 1.0 ), 5.0 ) : 0.00012 * r * r ) + uSlow * 0.0006 * r * r;
+  float ca = ( uScope.x > 0.0 ? 0.0011 * pow( min( sr, 1.0 ), 6.0 ) : 0.00012 * r * r ) + uSlow * 0.0006 * r * r;
   vec2 dir = normalize( c + 1e-5 ) * ca;
   col = vec3( texture2D( tCol, uv + dir ).r, texture2D( tCol, uv ).g, texture2D( tCol, uv - dir ).b );
   if ( uBlur > 0.0 ) { vec3 s = col; float a0 = hash( gl_FragCoord.xy ) * 6.28; for ( int i = 0; i < 16; i ++ ) { float a = a0 + float( i ) * 2.4, l = sqrt( float( i ) / 16.0 ) * uBlur; s += texture2D( tCol, uv + vec2( cos( a ) * uRes.y / uRes.x, sin( a ) ) * l ).rgb; } col = s / 17.0; }
@@ -96,8 +95,8 @@ export class Post {
     this.up = new Pass(UP, { tIn: u(null), tAdd: u(null), uPx: u(new THREE.Vector2()), uK: u(1) });
     this.final = new Pass(FINAL, {
       tCol: u(null), tDepth: u(null), tAO: u(null), tBloom: u(null), uRes: u(new THREE.Vector2()), uTime: u(0), uExposure: u(1), uBloom: u(0.05), uAO: u(0.9), uGrain: u(0.012), uVignette: u(0.35), uSat: u(1.12), uContrast: u(1.06),
-      uHurt: u(0), uHeat: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uInk: u(0.42), uInkK: u(1), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
-      uInvProj: u(new THREE.Matrix4()), uScope: u(new THREE.Vector4(0, 0.94, 0, 0)), uHeatP: u(new THREE.Vector3(1, 1, 0)), uShock: u(new THREE.Vector4()), uBlur: u(0),
+      uHurt: u(0), uFlash: u(0), uSharp: u(0.12), uWarp: u(0), uXray: u(0), uThermal: u(0), uNight: u(0), uFade: u(0), uSlow: u(0), uBlood: u(0), uInk: u(0.42), uInkK: u(1), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)),
+      uInvProj: u(new THREE.Matrix4()), uScope: u(new THREE.Vector4(0, 0.94, 0, 0)), uShock: u(new THREE.Vector4()), uBlur: u(0),
     }, D);
     this.u = this.final.u; this.useAO = true; this.samples = 4;
   }

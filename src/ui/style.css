@@ -226,6 +226,7 @@ input[type="range"] { accent-color: var(--m); width: 100%; min-height: 2.75rem; 
 .touching .h-feed { right: calc(max(1.6rem, env(safe-area-inset-right)) + 56px); font-size: 1.05rem; }
 .touching .scoped .h-card, .touching.scoped .h-card { left: calc(var(--pad) + 70px); }
 .touching.scoped .h-targets { display: none; }
+@media (max-height: 560px) { .scoped .h-targets { display: none; } }
 .touching.scoped .h-gun { right: auto; left: calc(var(--pad) + 70px); bottom: 14px; }
 .touching.scoped .h-body { left: calc(var(--pad) + 70px); transform: none; bottom: 8px; }
 .touching.scoped .h-card dd { font-size: 1.1rem; }

@@ -4,18 +4,18 @@ import { fbm, ridged, smooth, lerp, clamp, noise2 } from '../core/util.js';
 import { bags, row, PART, tower, container, shed, clutter, house, cabin, radome, tank } from '../world/build.js';
 import { fir, tuft } from '../world/scatter.js';
 import { Marks } from '../world/marks.js';
-import { along, views, inView, around, mounds, wild } from '../world/land.js';
+import { along, views, inView, around, mounds, trails, wild } from '../world/land.js';
 
 const BASE = 60, C = [0, -2];
 export const nests = [
   { id: 'cable', name: 'Cable Station', x: -36, z: 292, h: 104, note: 'Below the old lift. Straight up the valley, with the wind from the side.' },
-  { id: 'cornice', name: 'North Cornice', x: -318, z: -262, h: 168, slope: 0.5, note: 'Four hundred metres of thin, cold air. Mind the drop.' },
+  { id: 'cornice', name: 'North Cornice', x: -318, z: -262, h: 168, slope: 0.5, trail: [[34, 5], [70, -3]], climb: -0.15, note: 'Four hundred metres of thin, cold air. Mind the drop.' },
   { id: 'firs', name: 'Broken Firs', x: 268, z: 104, h: 100, note: 'Closest to the landing pad and the fuel.' },
 ];
 const roadPts = [[-560, 96], [-330, 52], [-190, 30], [-86, 12], [0, 6], [86, 10], [180, 34], [330, 20], [560, 70]], road = along(roadPts);
 function height(x, z) {
   const r = Math.hypot(x * 0.86, z * 1.15), m = ridged(x * 0.0032 + 7, z * 0.0032 + 2, 6, 0.5), up = smooth(105, 480, r + noise2(x * 0.007, z * 0.007) * 60); let h = BASE + fbm(x * 0.012, z * 0.012, 4) * 9 * smooth(60, 160, r) + up * (m * 210 - 6) - smooth(70, 200, z) * smooth(330, 220, z) * 16 * smooth(260, 120, Math.abs(x));
-  h = lerp(h, BASE + Math.max(0, Math.abs(x) - 120) * 0.05 + fbm(x * 0.01, z * 0.01, 3) * 3, smooth(60, 10, road(x, z)) * 0.9); h = mounds(h, x, z, nests, 0.42, 9); h = views(h, x, z, nests, C, BASE, { from: 84, wide: 66 });
+  h = lerp(h, BASE + Math.max(0, Math.abs(x) - 120) * 0.05 + fbm(x * 0.01, z * 0.01, 3) * 3, smooth(60, 10, road(x, z)) * 0.9); h = mounds(h, x, z, nests, 0.42, 9); h = views(h, x, z, nests, C, BASE, { from: 84, wide: 66 }); h = trails(h, x, z, nests, C);
   h = lerp(h, BASE + fbm(x * 0.05, z * 0.05, 2) * 0.18, smooth(112, 88, Math.max(Math.abs(x), Math.abs(z) * 1.55))); return h + fbm(x * 0.16, z * 0.16, 2) * 0.12 * smooth(80, 110, r);
 }
 export const snow = {
@@ -23,11 +23,11 @@ export const snow = {
   brief: 'A radar station nobody admits to is blinding rescue aircraft over three countries. Tonight it is to be sold. Its makers and its keeper are all on the saddle until the helicopter leaves.',
   extra: ['Marshal Rusk dead before he boards', (g) => g.targets.some((s) => /Rusk/.test(s.target.name) && !s.alive && !s.driver), 500],
   targets: [{ who: 'hvt_scientist', name: 'Doctor Maren Holt', note: 'Designed the emitter. Works in the glass laboratory and walks over to the domes.' }, { who: 'hvt_engineer', name: 'Radek Ostrow', note: 'Keeps the station running. Dressed like the other workers: watch for the clipboard.' }, { who: 'hvt_colonel', name: 'Marshal Teodor Rusk', note: 'Sells what is not his to sell. The helicopter on the pad is waiting for him.' }],
-  look: { sky: 'snow_field_puresky', turn: 0.6, sunColor: '#ffc98f', sunPower: 5.4, ambient: 0.62, skyPower: 0.95, fog: { color: '#9fbbdc', power: 0.78, sun: '#ffd9b0', sunPower: 0.5, density: 0.0009, falloff: 0.006, base: 50, max: 0.95 }, exposure: 0.76, sat: 1.24, contrast: 1.16, lift: [-0.002, 0.0, 0.006], gain: [1.0, 1.0, 1.04], heat: 0, bloom: 0.08 },
+  look: { sky: 'snow_field_puresky', turn: 0.6, sunColor: '#ffc98f', sunPower: 5.4, ambient: 0.62, skyPower: 0.95, fog: { color: '#9fbbdc', power: 0.78, sun: '#ffd9b0', sunPower: 0.5, density: 0.0009, falloff: 0.006, base: 50, max: 0.95 }, exposure: 0.76, sat: 1.24, contrast: 1.16, lift: [-0.002, 0.0, 0.006], gain: [1.0, 1.0, 1.04], bloom: 0.08 },
   air: { rho: 1.12, sound: 324, wind: [3.6, -1.4], gust: 1.2 }, sound: 'snow',
   terrain: {
     size: 1240, far: 7000, wild: wild(nests, C, [128, 84], [[road, 9, 44]], { wide: 90 }), height, farHeight: (x, z) => { const r = Math.hypot(x, z); return height(x, z) + smooth(560, 2400, r) * (ridged(x * 0.0012, z * 0.0012, 5) * 820 - 60); },
-    layers: ['sand_02', 'red_sand', 'gravel_road', 'rocky_terrain_02', 'rock_face_04'], tiles: [4.2, 5, 3, 4, 26], tint: ['#dfe6ee', '#d0dbe7', '#a9b0b6', '#8e98a2', '#6d747c'], matter: ['snow', 'snow', 'snow', 'rock', 'rock'], mono: [0.96, 0.96, 0.92, 1, 0.92], cliff: 0.7, bump: 0.8, sparkle: 0.9,
+    layers: ['sand_02', 'red_sand', 'gravel_road', 'rocky_terrain_02', 'rock_face_04'], tiles: [4.2, 5, 3, 4, 26], tint: ['#dfe6ee', '#d0dbe7', '#a9b0b6', '#8e98a2', '#6d747c'], matter: ['snow', 'snow', 'snow', 'rock', 'rock'], mono: [0.96, 0.96, 0.92, 1, 0.92], cliff: 0.7, bump: 0.8, crag: { step: 13, ledge: 0.5, rough: 5, beds: 0 }, sparkle: 0.9,
     paint(x, z, h, ny) { const rd = road(x, z), n = noise2(x * 0.03, z * 0.03) * 0.6 + noise2(x * 0.13, z * 0.13) * 0.4, yard = smooth(84, 56, Math.max(Math.abs(x), Math.abs(z) * 1.5)); let c = clamp(Math.max(smooth(3.6, 1.6, rd + n * 0.8) * 0.9, yard * smooth(0.0, 0.5, n + 0.12) * 0.85)), d = clamp(smooth(0.86, 0.72, ny + n * 0.06)) * (1 - c), b = clamp(0.4 + n * 1.4) * (1 - c) * (1 - d), a = Math.max(0, 1 - b - c - d), s = a + b + c + d || 1; return [a / s, b / s, c / s, d / s]; },
   },
   cast(c) {

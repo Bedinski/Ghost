@@ -40,7 +40,7 @@ export class Engine {
     U.uSunDir.value.copy(d); U.uSunCol.value.set(look.sunColor || '#fff1dc').multiplyScalar(look.sunPower ?? 3);
     this.suns[0].color.set(look.sunColor || '#fff1dc'); this.suns[0].intensity = look.sunPower ?? 3; this.suns[1].intensity = this.suns[2].intensity = 0;
     const f = look.fog; U.uFogCol.value.set(f.color).multiplyScalar(f.power ?? 1); U.uFogSun.value.set(f.sun || '#000').multiplyScalar(f.sunPower ?? 1); U.uFog.value.set(f.density, f.falloff ?? 0.01, f.base ?? 0, f.max ?? 1);
-    const p = this.post.u; p.uExposure.value = look.exposure ?? 1; p.uSat.value = look.sat ?? 1.14; p.uContrast.value = look.contrast ?? 1.08; p.uLift.value.set(...(look.lift || [0, 0, 0])); p.uGain.value.set(...(look.gain || [1, 1, 1])); p.uBloom.value = look.bloom ?? 0.06; p.uHeat.value = look.heat ?? 0; p.uVignette.value = look.vignette ?? 0.35;
+    const p = this.post.u; p.uExposure.value = look.exposure ?? 1; p.uSat.value = look.sat ?? 1.14; p.uContrast.value = look.contrast ?? 1.08; p.uLift.value.set(...(look.lift || [0, 0, 0])); p.uGain.value.set(...(look.gain || [1, 1, 1])); p.uBloom.value = look.bloom ?? 0.06; p.uVignette.value = look.vignette ?? 0.35;
     const tex = await new THREE.TextureLoader().loadAsync(`${BASE}sky/${look.sky}.jpg`); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
     if (this.sky) { this.scene.remove(this.sky); this.sky.material.dispose(); }
     const m = new THREE.ShaderMaterial({
