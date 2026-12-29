@@ -2,5 +2,5 @@ node_modules/
 dist/
 .claude/
 *.log
-# the art pipeline is tied to this machine; only its finished results in public/ are published
-art/
+# the art pipeline is tied to this machine; only its finished results in public/ are published (the leading slash matters: public/art/ must go up)
+/art/
