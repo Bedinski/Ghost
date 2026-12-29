@@ -1,0 +1,7 @@
+// A small letter map of the ground around a firing position: . walkable by slope, # too steep, ~ water, o something solid, + reachable from the position, N the position, S the start
+export async function around(G, nest, R = 72, c = 4) {
+  let n = 0; while (n++ < 400 && !(G.game && G.state !== 'load')) await new Promise((k) => setTimeout(k, 100));
+  const { approachMap } = await import('/src/game/approach.js'); const g = G.game, q = g.nests[nest], s = g.m.start, L = g.land, W = g.world, V = g.player.pos.constructor, p = new V(), o = new V(), F = approachMap(W, L, g.m, g.m.nests[nest]), rows = [], C = g.m.center || [0, 0];
+  for (let z = -R; z <= R; z += c) { let r = ''; for (let x = -R; x <= R; x += c) { const X = q.x + x, Z = q.z + z; if (Math.abs(x) < c / 2 && Math.abs(z) < c / 2) { r += 'N'; continue; } if (Math.hypot(X - s.x, Z - s.z) < c / 2) { r += 'S'; continue; } const y = L.height(X, Z); p.set(X, y, Z); W.push(p, 0.4, 1.8, 0.45); r += F(X, Z) ? '+' : W.inWater(X, Z) ? '~' : Math.hypot(p.x - X, p.z - Z) > 0.2 ? 'o' : L.normal(X, Z, o).y < 0.72 ? '#' : '.'; } rows.push(r); }
+  const prof = []; const a = Math.atan2(q.x - C[0], q.z - C[1]); for (let r = 0; r <= 70; r += 5) prof.push(L.height(q.x + Math.sin(a) * r, q.z + Math.cos(a) * r).toFixed(0)); return [q.name, 'away from camp: ' + prof.join(' '), 'toward camp x/z: ' + Math.sin(a + Math.PI).toFixed(2) + ' ' + Math.cos(a + Math.PI).toFixed(2), ...rows].join('\n');
+}

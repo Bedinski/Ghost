@@ -5,20 +5,20 @@ import { bags, tower, container, shed, clutter, net, gable, tank, PART } from '.
 import { giant, palm, tuft, thicket, canopy } from '../world/scatter.js';
 import { Marks } from '../world/marks.js';
 import { water } from '../world/weather.js';
-import { along, views, inView, around, wild } from '../world/land.js';
+import { along, trails, views, inView, around, wild } from '../world/land.js';
 
 const BASE = 8, C = [0, 30], RIVER = 5.7;
 export const nests = [
-  { id: 'ceiba', name: 'The Fallen Ceiba', x: -45, z: -205, h: 43, note: 'Across the river. The whole bank lies open before you.' },
-  { id: 'temple', name: 'Temple Steps', x: 200, z: 122, h: 50, note: 'Old stone above the canopy. Looks along the main track.' },
-  { id: 'falls', name: 'Falls Ridge', x: -285, z: -95, h: 72, note: 'High and far. The falling water swallows your shots.' },
+  { id: 'ceiba', name: 'The Fallen Ceiba', x: -45, z: -205, h: 43, trail: [[32, 6], [68, 2]], climb: 0.3, note: 'Across the river. The whole bank lies open before you.' },
+  { id: 'temple', name: 'Temple Steps', x: 200, z: 122, h: 50, trail: [[1, 10], [30, 62]], climb: -0.06, note: 'Old stone above the canopy. Looks along the main track.' },
+  { id: 'falls', name: 'Falls Ridge', x: -285, z: -95, h: 72, trail: [[32, -6], [74, -2]], climb: -0.36, note: 'High and far. The falling water swallows your shots.' },
 ];
 const roadPts = [[-460, 70], [-260, 88], [-150, 68], [-84, 58], [0, 57], [84, 60], [150, 82], [260, 66], [460, 100]], road = along(roadPts), riverZ = (x) => -36 + Math.sin(x * 0.0125) * 15 + Math.sin(x * 0.031 + 1) * 5 + smooth(120, 460, Math.abs(x)) * (x > 0 ? 40 : -60), bank = (x, z) => Math.abs(z - riverZ(x));
 function height(x, z) {
   const r = Math.hypot(x * 0.8, z - 30), up = smooth(95, 330, r + noise2(x * 0.008, z * 0.008) * 50), rd = road(x, z), rv = bank(x, z), m = ridged(x * 0.0042 + 1, z * 0.0042 + 5, 5, 0.5);
   let h = BASE + fbm(x * 0.02, z * 0.02, 4) * 2.6 + fbm(x * 0.09, z * 0.09, 3) * 0.5 + up * (m * 118 + 8) + smooth(70, 220, r) * (fbm(x * 0.024 + 4, z * 0.024, 4) * 9);
   h = lerp(h, BASE + Math.max(0, r - 260) * 0.05 + fbm(x * 0.03, z * 0.03, 3) * 1.2, smooth(85, 26, rv) * 0.96); h = lerp(h, lerp(BASE + Math.max(0, r - 200) * 0.07, h, 0.2), smooth(46, 9, rd));
-  h = views(h, x, z, nests, C, BASE, { wide: 62 }); h = lerp(h, BASE + fbm(x * 0.06, z * 0.06, 2) * 0.16, smooth(94, 74, Math.max(Math.abs(x), Math.abs(z - 32) * 1.75)));
+  h = views(h, x, z, nests, C, BASE, { wide: 62 }); h = trails(h, x, z, nests, C); h = lerp(h, BASE + fbm(x * 0.06, z * 0.06, 2) * 0.16, smooth(94, 74, Math.max(Math.abs(x), Math.abs(z - 32) * 1.75)));
   h = lerp(h, Math.min(h, 6.6), smooth(22, 15, rv)); h = lerp(h, 2.4 + fbm(x * 0.05, z * 0.05, 3) * 0.9, smooth(16.5, 7, rv)); h -= smooth(3.4, 1.6, rd) * 0.14 * (1 - 0.6 * smooth(0.4, 0, Math.abs(rd - 1))) * smooth(20, 24, rv); return h;
 }
 /** Hut on posts with a grass roof and a porch towards +z. Returns the height of its floor. */

@@ -2,7 +2,7 @@
 import { dress } from './dressing.js';
 import * as THREE from 'three';
 import { fbm, ridged, smooth, lerp, clamp, noise2 } from '../core/util.js';
-import { track, wild } from '../world/land.js';
+import { track, trails, wild } from '../world/land.js';
 import { Marks } from '../world/marks.js';
 import { tuft } from '../world/scatter.js';
 import { hesco, bags, row, tent, tower, container, house, shed, flag, clutter, net, tank, PART } from '../world/build.js';
@@ -11,7 +11,7 @@ const BASE = 20; // height of the base
 export const nests = [
   { id: 'ledge', name: 'Goat Ledge', x: -70, z: 335, h: 74, note: 'Close, high and well hidden. Sun over your shoulder.' },
   { id: 'saddle', name: 'Broken Saddle', x: 330, z: 215, h: 88, note: 'Looks straight down the motor pool and the east gate.' },
-  { id: 'shelf', name: 'The Far Shelf', x: -470, z: 270, h: 122, note: 'Half a kilometre out. They will not know where to look.' },
+  { id: 'shelf', name: 'The Far Shelf', x: -470, z: 270, h: 122, trail: [[34, 5], [70, -3]], climb: -0.36, note: 'Half a kilometre out. They will not know where to look.' },
 ];
 export const road = [[-600, 40], [-420, 20], [-300, -14], [-200, 2], [-120, 8], [-80, 6], [-40, 6], [0, 8], [40, 4], [80, -8], [130, -16], [210, -40], [320, -30], [450, -70], [600, -60]];
 const roadDist = (x, z) => { let m = 1e9; for (let i = 1; i < road.length; i++) { const [ax, az] = road[i - 1], [bx, bz] = road[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < m) m = d; } return m; };
@@ -26,6 +26,7 @@ function land(x, z) {
     const L = Math.hypot(n.x, n.z), ux = n.x / L, uz = n.z / L, a = x * ux + z * uz, b = Math.abs(-x * uz + z * ux), front = L - a, line = lerp(BASE, n.h, clamp(a / L)) - 7 - 12 * Math.sin(clamp(a / L) * Math.PI) + fbm(x * 0.03, z * 0.03, 3) * 4 + (ridged(x * 0.05, z * 0.05, 3) - 0.5) * 5, d = Math.hypot(x - n.x, z - n.z), level = smooth(4.5, 9, d), shelf = n.h + fbm(x * 0.12, z * 0.12, 2) * 0.4 * level + Math.max(0, -front - 3.4) * 0.4 - clamp(front - 0.35, 0, 2.2) * 0.17 - Math.max(0, front - 2.55) * 0.95;
     if (a > 60 && front > 0) { const cap = Math.max(line, shelf); if (h > cap) h = lerp(h, cap, smooth(150, 60, b - 40)); } if (d < 34) h = lerp(h, Math.max(shelf, line), smooth(34, 12, d));
   }
+  h = trails(h, x, z, nests, [0, 0]);
   const flat = smooth(118, 84, Math.max(Math.abs(x) * 0.98, Math.abs(z) * 1.25)); h = lerp(h, BASE + fbm(x * 0.05, z * 0.05, 2) * 0.12, flat);
   const rr = smooth(5.5, 2.6, rd); h -= rr * 0.12 * (1 - 0.5 * smooth(0.35, 0, Math.abs(rd - 1.0))); return h;
 }
